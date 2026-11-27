@@ -39,10 +39,11 @@ export default function LiveAppPreview({ project }) {
   ).toLowerCase();
 
   // Detect domain
-  const isGym = domain.includes('gym') || domain.includes('fitness') || domain.includes('workout') || domain.includes('trainer');
-  const isCricket = domain.includes('cricket') || domain.includes('match') || domain.includes('player') || domain.includes('wicket');
-  const isFood = domain.includes('food') || domain.includes('restaurant') || domain.includes('menu') || domain.includes('dish') || domain.includes('tastedash') || domain.includes('pizza') || domain.includes('burger') || domain.includes('eat');
-  const isHospital = domain.includes('hospital') || domain.includes('patient') || domain.includes('doctor') || domain.includes('clinic');
+  const isEcommerce = domain.includes('commerce') || domain.includes('shop') || domain.includes('store') || domain.includes('novamarket') || domain.includes('retail') || (domain.includes('cart') && (domain.includes('order') || domain.includes('product')));
+  const isGym = (domain.includes('gym') || domain.includes('fitness') || domain.includes('workout') || domain.includes('trainer')) && !isEcommerce;
+  const isCricket = (domain.includes('cricket') || domain.includes('match') || domain.includes('player') || domain.includes('wicket')) && !isEcommerce;
+  const isFood = (domain.includes('food') || domain.includes('restaurant') || domain.includes('menu') || domain.includes('dish') || domain.includes('tastedash') || domain.includes('pizza') || domain.includes('burger') || domain.includes('eat')) && !isEcommerce;
+  const isHospital = (domain.includes('hospital') || domain.includes('patient') || domain.includes('doctor') || domain.includes('clinic')) && !isEcommerce;
 
   // Extract entities from schema design if available
   const entities = useMemo(() => {
@@ -55,12 +56,342 @@ export default function LiveAppPreview({ project }) {
   // Generate interactive standalone HTML/CSS/JS document
   const previewHtml = useMemo(() => {
     const visual = project?.visualDesign?.designSystem;
-    const primaryColor = visual?.primaryColor || (isGym ? '#6366f1' : isCricket ? '#10b981' : isFood ? '#f59e0b' : '#3b82f6');
-    const accentColor = visual?.secondaryColor || (isGym ? '#8b5cf6' : isCricket ? '#059669' : isFood ? '#ef4444' : '#6366f1');
+    const primaryColor = visual?.primaryColor || (isEcommerce ? '#6366f1' : isGym ? '#6366f1' : isCricket ? '#10b981' : isFood ? '#f59e0b' : '#3b82f6');
+    const accentColor = visual?.secondaryColor || (isEcommerce ? '#a855f7' : isGym ? '#8b5cf6' : isCricket ? '#059669' : isFood ? '#ef4444' : '#6366f1');
 
     let specificContent = '';
 
-    if (isGym) {
+    if (isEcommerce) {
+      specificContent = `
+        <!-- Store Header & View Switcher -->
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-2xl shadow-lg shadow-indigo-500/20">
+              🛍️
+            </div>
+            <div>
+              <div class="flex items-center space-x-2">
+                <h2 class="text-base font-extrabold text-white tracking-tight">NovaMarket Storefront</h2>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold border border-emerald-500/20">Live Catalog</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">Explore premium tech, smart audio, and everyday essentials</p>
+            </div>
+          </div>
+
+          <div class="flex items-center space-x-2 overflow-x-auto pb-1 md:pb-0">
+            <button id="btn-shop-catalog" onclick="toggleShopTab('catalog')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition">
+              Products
+            </button>
+            <button id="btn-shop-wishlist" onclick="toggleShopTab('wishlist')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition">
+              Wishlist <span id="wishlist-badge" class="ml-1 px-1.5 py-0.2 rounded-full bg-pink-500/20 text-pink-400 text-[10px]">2</span>
+            </button>
+            <button id="btn-shop-orders" onclick="toggleShopTab('orders')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition">
+              My Orders
+            </button>
+            <button id="btn-shop-admin" onclick="toggleShopTab('admin')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition">
+              Admin Inventory
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 1: Catalog View & Cart Drawer -->
+        <div id="shop-view-catalog" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left: Product Catalog -->
+          <div class="lg:col-span-8 space-y-4">
+            <!-- Category Filter Pills -->
+            <div class="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none">
+              <button onclick="filterShopCategory('all', this)" class="shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white shrink-0">All Products</button>
+              <button onclick="filterShopCategory('audio', this)" class="shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 shrink-0">🎧 Audio</button>
+              <button onclick="filterShopCategory('electronics', this)" class="shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 shrink-0">⌨️ Electronics</button>
+              <button onclick="filterShopCategory('wearables', this)" class="shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 shrink-0">⌚ Wearables</button>
+              <button onclick="filterShopCategory('accessories', this)" class="shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 shrink-0">🖱️ Accessories</button>
+            </div>
+
+            <!-- Product Cards Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <!-- Product 1 -->
+              <div class="shop-card bg-slate-900/90 border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 transition group flex flex-col justify-between" data-cat="audio">
+                <div>
+                  <div class="flex items-start justify-between">
+                    <span class="text-3xl">🎧</span>
+                    <button onclick="toggleWishlist(this, 'Wireless ANC Headphones')" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-pink-400 transition">
+                      ♥
+                    </button>
+                  </div>
+                  <div class="flex items-center space-x-2 mt-2">
+                    <span class="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">Audio</span>
+                    <span class="text-[10px] text-amber-400 font-bold">★ 4.9 (340)</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-white mt-1.5 group-hover:text-indigo-300">Wireless ANC Headphones</h4>
+                  <p class="text-xs text-slate-400 mt-1 line-clamp-2">Active noise cancellation, 40-hour battery life, and crystal-clear Hi-Fi sound drivers.</p>
+                </div>
+                <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-800/80">
+                  <span class="text-base font-extrabold text-indigo-400 font-mono">$149.99</span>
+                  <button onclick="addToShopCart('Wireless ANC Headphones', 149.99)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition">+ Add to Cart</button>
+                </div>
+              </div>
+
+              <!-- Product 2 -->
+              <div class="shop-card bg-slate-900/90 border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 transition group flex flex-col justify-between" data-cat="electronics">
+                <div>
+                  <div class="flex items-start justify-between">
+                    <span class="text-3xl">⌨️</span>
+                    <button onclick="toggleWishlist(this, 'Pro Mechanical Keyboard')" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-pink-400 transition">
+                      ♥
+                    </button>
+                  </div>
+                  <div class="flex items-center space-x-2 mt-2">
+                    <span class="text-[10px] font-bold text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-full border border-purple-500/20">Electronics</span>
+                    <span class="text-[10px] text-amber-400 font-bold">★ 4.8 (192)</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-white mt-1.5 group-hover:text-indigo-300">Pro Mechanical Keyboard</h4>
+                  <p class="text-xs text-slate-400 mt-1 line-clamp-2">Hot-swappable tactile switches, RGB per-key backlighting, and braided USB-C cable.</p>
+                </div>
+                <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-800/80">
+                  <span class="text-base font-extrabold text-indigo-400 font-mono">$89.50</span>
+                  <button onclick="addToShopCart('Pro Mechanical Keyboard', 89.50)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition">+ Add to Cart</button>
+                </div>
+              </div>
+
+              <!-- Product 3 -->
+              <div class="shop-card bg-slate-900/90 border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 transition group flex flex-col justify-between" data-cat="wearables">
+                <div>
+                  <div class="flex items-start justify-between">
+                    <span class="text-3xl">⌚</span>
+                    <button onclick="toggleWishlist(this, 'Smart Watch Horizon 4')" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-pink-400 transition">
+                      ♥
+                    </button>
+                  </div>
+                  <div class="flex items-center space-x-2 mt-2">
+                    <span class="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">Wearables</span>
+                    <span class="text-[10px] text-amber-400 font-bold">★ 4.7 (88)</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-white mt-1.5 group-hover:text-indigo-300">Smart Watch Horizon 4</h4>
+                  <p class="text-xs text-slate-400 mt-1 line-clamp-2">AMOLED always-on display, heart-rate tracking, GPS route tracking, and 7-day battery.</p>
+                </div>
+                <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-800/80">
+                  <span class="text-base font-extrabold text-indigo-400 font-mono">$199.00</span>
+                  <button onclick="addToShopCart('Smart Watch Horizon 4', 199.00)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition">+ Add to Cart</button>
+                </div>
+              </div>
+
+              <!-- Product 4 -->
+              <div class="shop-card bg-slate-900/90 border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-4 transition group flex flex-col justify-between" data-cat="accessories">
+                <div>
+                  <div class="flex items-start justify-between">
+                    <span class="text-3xl">🖱️</span>
+                    <button onclick="toggleWishlist(this, 'Ergonomic Wireless Mouse')" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-pink-400 transition">
+                      ♥
+                    </button>
+                  </div>
+                  <div class="flex items-center space-x-2 mt-2">
+                    <span class="text-[10px] font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">Accessories</span>
+                    <span class="text-[10px] text-amber-400 font-bold">★ 4.9 (412)</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-white mt-1.5 group-hover:text-indigo-300">Ergonomic Wireless Mouse</h4>
+                  <p class="text-xs text-slate-400 mt-1 line-clamp-2">Precision 4000 DPI optical sensor, whisper-quiet clicks, and multi-device Bluetooth pairing.</p>
+                </div>
+                <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-800/80">
+                  <span class="text-base font-extrabold text-indigo-400 font-mono">$45.00</span>
+                  <button onclick="addToShopCart('Ergonomic Wireless Mouse', 45.00)" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/20 transition">+ Add to Cart</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Persistent Shopping Cart Drawer -->
+          <div class="lg:col-span-4">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sticky top-20 shadow-xl space-y-4">
+              <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center space-x-2">
+                  <span class="text-base">🛒</span>
+                  <h4 class="font-bold text-sm text-white">Shopping Cart</h4>
+                </div>
+                <span id="shop-cart-count-badge" class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold">2 items</span>
+              </div>
+
+              <!-- Cart Items List -->
+              <div id="shop-cart-items-container" class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs">
+                  <div>
+                    <div class="font-semibold text-white">Wireless ANC Headphones</div>
+                    <div class="text-[10px] text-indigo-400 font-mono">$149.99</div>
+                  </div>
+                  <div class="flex items-center space-x-2">
+                    <button onclick="changeShopQty('Wireless ANC Headphones', -1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">-</button>
+                    <span class="font-mono font-bold text-white">1</span>
+                    <button onclick="changeShopQty('Wireless ANC Headphones', 1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">+</button>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs">
+                  <div>
+                    <div class="font-semibold text-white">Pro Mechanical Keyboard</div>
+                    <div class="text-[10px] text-indigo-400 font-mono">$89.50</div>
+                  </div>
+                  <div class="flex items-center space-x-2">
+                    <button onclick="changeShopQty('Pro Mechanical Keyboard', -1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">-</button>
+                    <span class="font-mono font-bold text-white">1</span>
+                    <button onclick="changeShopQty('Pro Mechanical Keyboard', 1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cart Calculations -->
+              <div class="pt-3 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-400">
+                <div class="flex justify-between">
+                  <span>Subtotal</span>
+                  <span id="shop-cart-subtotal" class="font-mono text-white">$239.49</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>Standard Shipping</span>
+                  <span class="font-mono text-emerald-400">FREE</span>
+                </div>
+                <div class="flex justify-between pt-1 border-t border-slate-800 font-bold text-sm text-white">
+                  <span>Total Amount</span>
+                  <span id="shop-cart-total" class="font-mono text-indigo-400">$239.49</span>
+                </div>
+              </div>
+
+              <button onclick="checkoutShopOrder()" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black text-xs shadow-lg shadow-indigo-600/25 transition">
+                Proceed to Checkout • Place Order
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Wishlist View -->
+        <div id="shop-view-wishlist" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-6">
+            <div>
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider">Saved Wishlist Items</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Products you saved for later checkout</p>
+            </div>
+            <button onclick="toggleShopTab('catalog')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+              Back to Catalog
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <span class="text-2xl">⌚</span>
+                <div>
+                  <h4 class="font-bold text-white text-xs">Smart Watch Horizon 4</h4>
+                  <div class="text-indigo-400 font-mono text-xs font-bold">$199.00</div>
+                </div>
+              </div>
+              <button onclick="addToShopCart('Smart Watch Horizon 4', 199.00)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Move to Cart</button>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <span class="text-2xl">🎧</span>
+                <div>
+                  <h4 class="font-bold text-white text-xs">Wireless ANC Headphones</h4>
+                  <div class="text-indigo-400 font-mono text-xs font-bold">$149.99</div>
+                </div>
+              </div>
+              <button onclick="addToShopCart('Wireless ANC Headphones', 149.99)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Move to Cart</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: My Orders View -->
+        <div id="shop-view-orders" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-6">
+            <div>
+              <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                <h3 class="text-sm font-bold text-white uppercase tracking-wider">Order Tracking: #ORD-7819</h3>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">Estimated delivery: Tomorrow, 2:00 PM • Courier: Express Air</p>
+            </div>
+            <button onclick="advanceShopOrder()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+              Simulate Fulfillment ➔
+            </button>
+          </div>
+
+          <!-- 4-Stage Progress Timeline -->
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div id="shop-step-1" class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30">
+              <div class="text-[10px] font-bold text-indigo-400">STAGE 1</div>
+              <div class="text-xs font-bold text-white mt-1">✓ Order Confirmed</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Payment authorized</div>
+            </div>
+            <div id="shop-step-2" class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30">
+              <div id="shop-step-2-badge" class="text-[10px] font-bold text-indigo-400 animate-pulse">STAGE 2 (CURRENT)</div>
+              <div class="text-xs font-bold text-white mt-1">📦 Warehouse Packing</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Inventory picked</div>
+            </div>
+            <div id="shop-step-3" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+              <div id="shop-step-3-badge" class="text-[10px] font-bold text-slate-500">STAGE 3</div>
+              <div class="text-xs font-bold text-slate-300 mt-1">🚚 Out for Delivery</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Assigned to courier</div>
+            </div>
+            <div id="shop-step-4" class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+              <div id="shop-step-4-badge" class="text-[10px] font-bold text-slate-500">STAGE 4</div>
+              <div class="text-xs font-bold text-slate-300 mt-1">🎉 Delivered</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Signed by recipient</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Admin Inventory View -->
+        <div id="shop-view-admin" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-6">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
+            <div>
+              <h3 class="text-sm font-bold text-white">Catalog & Inventory Admin Panel</h3>
+              <p class="text-xs text-slate-400">Manage products, stock levels, and category pricing</p>
+            </div>
+            <button onclick="showToast('New product creation modal opened')" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md">
+              + Add New Product
+            </button>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-300">
+              <thead class="text-slate-400 uppercase text-[10px] border-b border-slate-800 bg-slate-950/40">
+                <tr>
+                  <th class="py-3 px-4">Product Name</th>
+                  <th class="py-3 px-4">Category</th>
+                  <th class="py-3 px-4">Price</th>
+                  <th class="py-3 px-4">Inventory Stock</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr>
+                  <td class="py-3 px-4 font-semibold text-white">Wireless ANC Headphones</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono text-[10px]">Audio</span></td>
+                  <td class="py-3 px-4 text-white font-mono font-bold">$149.99</td>
+                  <td class="py-3 px-4 text-emerald-400 font-bold">28 units</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">In Stock</span></td>
+                  <td class="py-3 px-4 text-right"><button onclick="showToast('Product #01 updated')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Edit</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-semibold text-white">Pro Mechanical Keyboard</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono text-[10px]">Electronics</span></td>
+                  <td class="py-3 px-4 text-white font-mono font-bold">$89.50</td>
+                  <td class="py-3 px-4 text-emerald-400 font-bold">14 units</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">In Stock</span></td>
+                  <td class="py-3 px-4 text-right"><button onclick="showToast('Product #02 updated')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Edit</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-semibold text-white">Smart Watch Horizon 4</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[10px]">Wearables</span></td>
+                  <td class="py-3 px-4 text-white font-mono font-bold">$199.00</td>
+                  <td class="py-3 px-4 text-amber-400 font-bold">4 units</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 text-[10px] font-bold">Low Stock</span></td>
+                  <td class="py-3 px-4 text-right"><button onclick="showToast('Product #03 updated')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Edit</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (isGym) {
       specificContent = `
         <!-- KPI Metrics -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -947,11 +1278,161 @@ export default function LiveAppPreview({ project }) {
             }
             showToast('Order status advanced to Stage ' + currentOrderStep);
           }
+
+          // E-Commerce Store Controller
+          const shopCart = {
+            'Wireless ANC Headphones': { price: 149.99, qty: 1 },
+            'Pro Mechanical Keyboard': { price: 89.50, qty: 1 }
+          };
+
+          function renderShopCart() {
+            const container = document.getElementById('shop-cart-items-container');
+            const countBadge = document.getElementById('shop-cart-count-badge');
+            const subtotalEl = document.getElementById('shop-cart-subtotal');
+            const totalEl = document.getElementById('shop-cart-total');
+            if (!container) return;
+
+            let total = 0;
+            let count = 0;
+            container.innerHTML = '';
+
+            for (const [name, item] of Object.entries(shopCart)) {
+              if (item.qty <= 0) continue;
+              count += item.qty;
+              total += item.price * item.qty;
+              const row = document.createElement('div');
+              row.className = 'flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs';
+              row.innerHTML = \`
+                <div>
+                  <div class="font-semibold text-white">\${name}</div>
+                  <div class="text-[10px] text-indigo-400 font-mono">$\${(item.price * item.qty).toFixed(2)}</div>
+                </div>
+                <div class="flex items-center space-x-2">
+                  <button onclick="changeShopQty('\${name}', -1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">-</button>
+                  <span class="font-mono font-bold text-white">\${item.qty}</span>
+                  <button onclick="changeShopQty('\${name}', 1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center justify-center">+</button>
+                </div>
+              \`;
+              container.appendChild(row);
+            }
+
+            if (count === 0) {
+              container.innerHTML = '<div class="text-xs text-slate-500 py-3 text-center">Your shopping cart is empty.</div>';
+            }
+
+            if (countBadge) countBadge.textContent = count + ' items';
+            if (subtotalEl) subtotalEl.textContent = '$' + total.toFixed(2);
+            if (totalEl) totalEl.textContent = '$' + total.toFixed(2);
+          }
+
+          function addToShopCart(name, price) {
+            if (!shopCart[name]) {
+              shopCart[name] = { price, qty: 0 };
+            }
+            shopCart[name].qty += 1;
+            renderShopCart();
+            showToast('✓ Added to cart: ' + name);
+          }
+
+          function changeShopQty(name, delta) {
+            if (shopCart[name]) {
+              shopCart[name].qty += delta;
+              if (shopCart[name].qty < 0) shopCart[name].qty = 0;
+              renderShopCart();
+            }
+          }
+
+          function checkoutShopOrder() {
+            let total = 0;
+            for (const item of Object.values(shopCart)) total += item.price * item.qty;
+            if (total <= 0) {
+              showToast('Your cart is empty. Add products to place an order.');
+              return;
+            }
+            showToast('🎉 Order placed successfully! Transferring to Order Tracking...');
+            setTimeout(() => {
+              toggleShopTab('orders');
+            }, 800);
+          }
+
+          function toggleShopTab(tabId) {
+            ['catalog', 'wishlist', 'orders', 'admin'].forEach(t => {
+              const el = document.getElementById('shop-view-' + t);
+              const btn = document.getElementById('btn-shop-' + t);
+              if (el) el.classList.add('hidden');
+              if (btn) {
+                btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition';
+              }
+            });
+            const activeEl = document.getElementById('shop-view-' + tabId);
+            const activeBtn = document.getElementById('btn-shop-' + tabId);
+            if (activeEl) activeEl.classList.remove('hidden');
+            if (activeBtn) {
+              activeBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white transition';
+            }
+          }
+
+          function filterShopCategory(cat, btn) {
+            document.querySelectorAll('.shop-cat-pill').forEach(b => {
+              b.className = 'shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 shrink-0';
+            });
+            if (btn) btn.className = 'shop-cat-pill px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white shrink-0';
+            document.querySelectorAll('.shop-card').forEach(c => {
+              if (cat === 'all' || c.getAttribute('data-cat') === cat) {
+                c.style.display = 'flex';
+              } else {
+                c.style.display = 'none';
+              }
+            });
+          }
+
+          function toggleWishlist(btn, name) {
+            if (btn.classList.contains('text-pink-400')) {
+              btn.classList.remove('text-pink-400');
+              btn.classList.add('text-slate-400');
+              showToast('Removed ' + name + ' from wishlist');
+            } else {
+              btn.classList.add('text-pink-400');
+              btn.classList.remove('text-slate-400');
+              showToast('♥ Saved ' + name + ' to wishlist!');
+            }
+          }
+
+          let currentShopStep = 2;
+          function advanceShopOrder() {
+            currentShopStep++;
+            if (currentShopStep > 4) currentShopStep = 1;
+            for (let i = 1; i <= 4; i++) {
+              const stepEl = document.getElementById('shop-step-' + i);
+              const badgeEl = document.getElementById('shop-step-' + i + '-badge');
+              if (!stepEl) continue;
+              if (i < currentShopStep) {
+                stepEl.className = 'p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30';
+                if (badgeEl) {
+                  badgeEl.textContent = 'STAGE ' + i + ' (DONE)';
+                  badgeEl.className = 'text-[10px] font-bold text-indigo-400';
+                }
+              } else if (i === currentShopStep) {
+                stepEl.className = 'p-3.5 rounded-xl bg-indigo-500/20 border border-indigo-500/40';
+                if (badgeEl) {
+                  badgeEl.textContent = 'STAGE ' + i + ' (CURRENT)';
+                  badgeEl.className = 'text-[10px] font-bold text-indigo-300 animate-pulse';
+                }
+              } else {
+                stepEl.className = 'p-3.5 rounded-xl bg-slate-950 border border-slate-800';
+                if (badgeEl) {
+                  badgeEl.textContent = 'STAGE ' + i;
+                  badgeEl.className = 'text-[10px] font-bold text-slate-500';
+                }
+              }
+            }
+            showToast('Order fulfillment advanced to Stage ' + currentShopStep);
+          }
         </script>
       </body>
       </html>
     `;
-  }, [title, isGym, isCricket, isFood, isHospital, entities]);
+  }, [title, isEcommerce, isGym, isCricket, isFood, isHospital, entities]);
 
   return (
     <div className={`bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 ${isFullScreen ? 'fixed inset-4 z-50 overflow-y-auto bg-slate-950 border-indigo-500' : ''}`}>

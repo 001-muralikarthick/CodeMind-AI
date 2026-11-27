@@ -43,17 +43,17 @@ export class AIService {
     const cleanPrompt = (prompt || '').trim();
     const p = cleanPrompt.toLowerCase();
 
-    // Domain detection
-    const isFood = p.includes('food') || p.includes('restaurant') || p.includes('menu') || p.includes('order food') || p.includes('dish');
-    const isCricket = p.includes('cricket') || p.includes('player') || p.includes('match') || p.includes('wicket');
-    const isGym = p.includes('gym') || p.includes('fitness') || p.includes('workout') || p.includes('trainer') || p.includes('membership');
-    const isHospital = p.includes('hospital') || p.includes('doctor') || p.includes('patient') || p.includes('clinic') || p.includes('medical');
-    const isCarRental = p.includes('car rental') || p.includes('vehicle') || (p.includes('car') && (p.includes('rent') || p.includes('hire')));
-    const isHotel = p.includes('hotel') || p.includes('room') || p.includes('resort') || (p.includes('reservation') && !p.includes('food'));
-    const isRealEstate = p.includes('real estate') || p.includes('property') || p.includes('realtor');
-    const isSchool = p.includes('school') || p.includes('student') || p.includes('college') || p.includes('course');
-    const isLibrary = p.includes('library') || p.includes('librarian') || p.includes('borrow book') || p.includes('books') || (p.includes('book') && !p.includes('slot') && !p.includes('room') && !p.includes('trainer') && !p.includes('gym') && !p.includes('hotel'));
-    const isEcommerce = (p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || p.includes('cart') && p.includes('product')) && !isFood && !isCricket && !isGym;
+    // Domain detection - E-Commerce prioritized so "e-commerce with cart and orders" is never mistaken for food!
+    const isEcommerce = p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || (p.includes('product') && (p.includes('cart') || p.includes('order') || p.includes('store') || p.includes('buy') || p.includes('wishlist')));
+    const isFood = (p.includes('food') || p.includes('restaurant') || p.includes('dish') || p.includes('meal') || p.includes('cuisine') || p.includes('pizza') || p.includes('burger')) && !isEcommerce;
+    const isCricket = (p.includes('cricket') || p.includes('player') || p.includes('match') || p.includes('wicket')) && !isEcommerce;
+    const isGym = (p.includes('gym') || p.includes('fitness') || p.includes('workout') || p.includes('trainer') || p.includes('membership')) && !isEcommerce;
+    const isHospital = (p.includes('hospital') || p.includes('doctor') || p.includes('patient') || p.includes('clinic') || p.includes('medical')) && !isEcommerce;
+    const isCarRental = (p.includes('car rental') || p.includes('vehicle') || (p.includes('car') && (p.includes('rent') || p.includes('hire')))) && !isEcommerce;
+    const isHotel = (p.includes('hotel') || p.includes('room') || p.includes('resort') || (p.includes('reservation') && !p.includes('food'))) && !isEcommerce;
+    const isRealEstate = (p.includes('real estate') || p.includes('property') || p.includes('realtor')) && !isEcommerce;
+    const isSchool = (p.includes('school') || p.includes('student') || p.includes('college') || p.includes('course')) && !isEcommerce;
+    const isLibrary = (p.includes('library') || p.includes('librarian') || p.includes('borrow book') || p.includes('books')) && !isEcommerce;
 
     const detectedFeatures = [];
     const clarificationQuestions = [];
@@ -274,17 +274,21 @@ export class AIService {
     const p = (prompt || '').toLowerCase();
     let blueprint;
 
-    // 1. Food Ordering
-    if (p.includes('food') || p.includes('restaurant') || p.includes('menu') || (p.includes('order') && p.includes('cart') && !p.includes('shopping'))) {
+    const isEcommerce = p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || (p.includes('product') && (p.includes('cart') || p.includes('order') || p.includes('store') || p.includes('buy') || p.includes('wishlist')));
+    const isFood = (p.includes('food') || p.includes('restaurant') || p.includes('dish') || p.includes('meal') || p.includes('cuisine') || p.includes('pizza') || p.includes('burger')) && !isEcommerce;
+    const isCricket = (p.includes('cricket') || (p.includes('team') && p.includes('player') && (p.includes('match') || p.includes('score')))) && !isEcommerce;
+
+    // 1. E-Commerce / Online Shopping Store (Prioritized)
+    if (isEcommerce) {
+      blueprint = getEcommerceBlueprint(techOptions);
+    }
+    // 2. Food Ordering & Delivery
+    else if (isFood) {
       blueprint = getFoodOrderingBlueprint(techOptions);
     }
-    // 2. Cricket / Sports Management
-    else if (p.includes('cricket') || (p.includes('team') && p.includes('player') && (p.includes('match') || p.includes('score')))) {
+    // 3. Cricket / Sports Management
+    else if (isCricket) {
       blueprint = getCricketBlueprint(techOptions);
-    }
-    // 3. E-Commerce / Online Shopping
-    else if (p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || p.includes('buy product')) {
-      blueprint = getEcommerceBlueprint(techOptions);
     }
     // 4. Custom domain (Gemini AI + Universal Domain Engine)
     else {
