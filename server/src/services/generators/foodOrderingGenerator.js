@@ -1,4 +1,4 @@
-﻿import fs from 'fs';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -251,7 +251,10 @@ export function getFoodOrderingBlueprint(customTech = {}) {
       content: `import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { connectDB } from './config/db.js';
+import { connectDB, memoryStore } from './config/db.js';
+import User from './models/User.js';
+import Restaurant from './models/Restaurant.js';
+import MenuItem from './models/MenuItem.js';
 import authRoutes from './routes/authRoutes.js';
 import restaurantRoutes from './routes/restaurantRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
@@ -262,7 +265,47 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-connectDB();
+const ensureFoodSeeded = async () => {
+  try {
+    const userCount = await User.countDocuments();
+    if (userCount === 0) {
+      await User.create([
+        { name: 'Food App Admin', email: 'admin@food.com', password: 'password123', role: 'admin' },
+        { name: 'Alex Customer', email: 'user@food.com', password: 'password123', role: 'customer' }
+      ]);
+    }
+    const restCount = await Restaurant.countDocuments();
+    if (restCount === 0) {
+      const r1 = await Restaurant.create({
+        name: 'Artisan Pizza & Trattoria', cuisine: 'Italian',
+        image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800',
+        rating: 4.9, deliveryTime: '20-30 mins', deliveryFee: 1.99, address: '42 Napoli Way'
+      });
+      const r2 = await Restaurant.create({
+        name: 'Sizzle Smash Burger Bar', cuisine: 'Burgers',
+        image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800',
+        rating: 4.8, deliveryTime: '25-35 mins', deliveryFee: 2.49, address: '108 Downtown Blvd'
+      });
+      const r3 = await Restaurant.create({
+        name: 'Sakura Ramen & Dim Sum', cuisine: 'Asian',
+        image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800',
+        rating: 4.9, deliveryTime: '30-40 mins', deliveryFee: 2.99, address: '77 Blossom Terrace'
+      });
+      await MenuItem.insertMany([
+        { restaurant: r1._id, name: 'Truffle Burrata Margherita', price: 18.50, description: 'San Marzano tomatoes, fresh burrata, black truffle oil, fresh basil.', category: 'Pizza', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600', isVegetarian: true },
+        { restaurant: r1._id, name: 'Handmade Tagliatelle Bolognese', price: 21.00, description: 'Slow-braised beef and pork ragù over fresh egg tagliatelle.', category: 'Pasta', image: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281033?w=600' },
+        { restaurant: r2._id, name: 'Double Wagyu Bacon Burger', price: 16.95, description: 'Two prime wagyu patties, smoked cheddar, crispy bacon, house umami sauce.', category: 'Burgers', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600' },
+        { restaurant: r2._id, name: 'Truffle Parmesan Hand-cut Fries', price: 7.50, description: 'Idaho russet potatoes double fried, tossed in white truffle oil.', category: 'Sides', image: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?w=600', isVegetarian: true },
+        { restaurant: r3._id, name: 'Tonkotsu Black Garlic Ramen', price: 17.50, description: 'Rich 16-hour pork broth, chashu pork belly, ajitsuke egg.', category: 'Ramen', image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600' }
+      ]);
+      console.log('[DB] Auto-seeded TasteDash restaurants & menus into MongoDB');
+    }
+  } catch (err) {
+    console.warn('[DB Seed] Non-fatal seed warning:', err.message);
+  }
+};
+
+connectDB(ensureFoodSeeded);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', system: 'Food Ordering API', timestamp: new Date().toISOString() });
@@ -271,6 +314,14 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/restaurants', restaurantRoutes);
 app.use('/api/orders', orderRoutes);
+
+app.use((err, req, res, next) => {
+  res.status(res.statusCode && res.statusCode !== 200 ? res.statusCode : 500).json({ message: err.message || 'Server Error' });
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('[Server Warning] Unhandled promise rejection:', err?.message || err);
+});
 
 const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => {
@@ -283,15 +334,48 @@ app.listen(PORT, () => {
       category: "backend",
       language: "javascript",
       content: `import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 
-export const connectDB = async () => {
+let dbConnected = false;
+
+export const isDBConnected = () => dbConnected && mongoose.connection.readyState === 1;
+
+export const generateMemId = (prefix = 'rec') =>
+  \`\${prefix}-\${Date.now().toString(36)}-\${Math.random().toString(36).slice(2, 6)}\`;
+
+const defaultHash = bcrypt.hashSync('password123', 10);
+
+export const memoryStore = {
+  users: [
+    { _id: 'usr-admin-food', name: 'Food App Admin', email: 'admin@food.com', password: defaultHash, role: 'admin' },
+    { _id: 'usr-cust-food', name: 'Alex Customer', email: 'user@food.com', password: defaultHash, role: 'customer' }
+  ],
+  restaurants: [
+    { _id: 'rest-001', name: 'Artisan Pizza & Trattoria', cuisine: 'Italian', image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800', rating: 4.9, deliveryTime: '20-30 mins', deliveryFee: 1.99, address: '42 Napoli Way' },
+    { _id: 'rest-002', name: 'Sizzle Smash Burger Bar', cuisine: 'Burgers', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800', rating: 4.8, deliveryTime: '25-35 mins', deliveryFee: 2.49, address: '108 Downtown Blvd' },
+    { _id: 'rest-003', name: 'Sakura Ramen & Dim Sum', cuisine: 'Asian', image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800', rating: 4.9, deliveryTime: '30-40 mins', deliveryFee: 2.99, address: '77 Blossom Terrace' }
+  ],
+  menuItems: [
+    { _id: 'menu-001', restaurant: 'rest-001', name: 'Truffle Burrata Margherita', price: 18.50, description: 'San Marzano tomatoes, fresh burrata, black truffle oil.', category: 'Pizza', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600', isVegetarian: true },
+    { _id: 'menu-002', restaurant: 'rest-001', name: 'Handmade Tagliatelle Bolognese', price: 21.00, description: 'Slow-braised beef and pork ragù over fresh egg tagliatelle.', category: 'Pasta', image: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281033?w=600', isVegetarian: false },
+    { _id: 'menu-003', restaurant: 'rest-002', name: 'Double Wagyu Bacon Burger', price: 16.95, description: 'Two prime wagyu patties, smoked cheddar, crispy bacon.', category: 'Burgers', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600', isVegetarian: false },
+    { _id: 'menu-004', restaurant: 'rest-002', name: 'Truffle Parmesan Hand-cut Fries', price: 7.50, description: 'Crispy golden fries with white truffle oil and parmigiano.', category: 'Sides', image: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?w=600', isVegetarian: true },
+    { _id: 'menu-005', restaurant: 'rest-003', name: 'Tonkotsu Black Garlic Ramen', price: 17.50, description: 'Rich 16-hour pork broth, chashu pork belly, ajitsuke egg.', category: 'Ramen', image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600', isVegetarian: false }
+  ],
+  orders: []
+};
+
+export const connectDB = async (onConnectedSeed) => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/food_db', {
-      serverSelectionTimeoutMS: 2500
+      serverSelectionTimeoutMS: 2000
     });
+    dbConnected = true;
     console.log(\`[MongoDB] Connected: \${conn.connection.host}\`);
+    if (typeof onConnectedSeed === 'function') await onConnectedSeed();
   } catch (err) {
-    console.warn('[MongoDB Warning] Could not connect to MongoDB. Running with resilient local memory store.');
+    dbConnected = false;
+    console.warn('[MongoDB Warning] Could not connect to MongoDB. Running in pre-seeded resilient memory store.');
   }
 };`
     },
@@ -398,38 +482,53 @@ export default mongoose.models.Order || mongoose.model('Order', orderSchema);`
       language: "javascript",
       content: `import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'food_secret_key_123', { expiresIn: '30d' });
 };
 
 export const register = async (req, res) => {
-  const { name, email, password, role } = req.body;
-  const userExists = await User.findOne({ email });
-  if (userExists) return res.status(400).json({ message: 'User already exists' });
-  const user = await User.create({ name, email, password, role: role === 'admin' ? 'admin' : 'customer' });
-  res.status(201).json({
-    _id: user._id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    token: generateToken(user._id)
-  });
+  try {
+    const { name, email, password, role } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!name || !cleanEmail || !password) return res.status(400).json({ message: 'All fields are required' });
+    const assignedRole = role === 'admin' ? 'admin' : 'customer';
+
+    if (isDBConnected()) {
+      const userExists = await User.findOne({ email: cleanEmail });
+      if (userExists) return res.status(400).json({ message: 'User already exists' });
+      const user = await User.create({ name, email: cleanEmail, password, role: assignedRole });
+      return res.status(201).json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user._id) });
+    }
+    if (memoryStore.users.find(u => u.email === cleanEmail)) return res.status(400).json({ message: 'User already exists' });
+    const memUser = { _id: generateMemId('usr'), name, email: cleanEmail, password: await bcrypt.hash(password, 10), role: assignedRole };
+    memoryStore.users.push(memUser);
+    res.status(201).json({ _id: memUser._id, name: memUser.name, email: memUser.email, role: memUser.role, token: generateToken(memUser._id) });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Registration failed' });
+  }
 };
 
 export const login = async (req, res) => {
-  const { email, password } = req.body;
-  const user = await User.findOne({ email });
-  if (user && (await user.matchPassword(password))) {
-    res.json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      token: generateToken(user._id)
-    });
-  } else {
+  try {
+    const { email, password } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (isDBConnected()) {
+      const user = await User.findOne({ email: cleanEmail });
+      if (user && (await user.matchPassword(password))) {
+        return res.json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user._id) });
+      }
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+    const memUser = memoryStore.users.find(u => u.email === cleanEmail);
+    if (memUser && (await bcrypt.compare(password || '', memUser.password))) {
+      return res.json({ _id: memUser._id, name: memUser.name, email: memUser.email, role: memUser.role, token: generateToken(memUser._id) });
+    }
     res.status(401).json({ message: 'Invalid credentials' });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Login failed' });
   }
 };`
     },
@@ -440,34 +539,64 @@ export const login = async (req, res) => {
       language: "javascript",
       content: `import Restaurant from '../models/Restaurant.js';
 import MenuItem from '../models/MenuItem.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const getRestaurants = async (req, res) => {
-  const filter = {};
-  if (req.query.cuisine && req.query.cuisine !== 'All') filter.cuisine = req.query.cuisine;
-  if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
-
-  const restaurants = await Restaurant.find(filter).sort({ rating: -1 });
-  res.json(restaurants);
+  try {
+    if (isDBConnected()) {
+      const filter = {};
+      if (req.query.cuisine && req.query.cuisine !== 'All') filter.cuisine = req.query.cuisine;
+      if (req.query.search) filter.name = { $regex: req.query.search, $options: 'i' };
+      return res.json(await Restaurant.find(filter).sort({ rating: -1 }));
+    }
+    const filtered = memoryStore.restaurants.filter(r => {
+      if (req.query.cuisine && req.query.cuisine !== 'All' && r.cuisine !== req.query.cuisine) return false;
+      if (req.query.search && !r.name.toLowerCase().includes(req.query.search.toLowerCase())) return false;
+      return true;
+    });
+    res.json(filtered);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const getRestaurantById = async (req, res) => {
-  const restaurant = await Restaurant.findById(req.params.id);
-  if (!restaurant) return res.status(404).json({ message: 'Restaurant not found' });
-  const menu = await MenuItem.find({ restaurant: restaurant._id });
-  res.json({ restaurant, menu });
+  try {
+    if (isDBConnected()) {
+      const restaurant = await Restaurant.findById(req.params.id);
+      if (!restaurant) return res.status(404).json({ message: 'Restaurant not found' });
+      const menu = await MenuItem.find({ restaurant: restaurant._id });
+      return res.json({ restaurant, menu });
+    }
+    const restaurant = memoryStore.restaurants.find(r => r._id === req.params.id);
+    if (!restaurant) return res.status(404).json({ message: 'Restaurant not found' });
+    const menu = memoryStore.menuItems.filter(m => m.restaurant === restaurant._id);
+    res.json({ restaurant, menu });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const createRestaurant = async (req, res) => {
-  const restaurant = await Restaurant.create(req.body);
-  res.status(201).json(restaurant);
+  try {
+    if (isDBConnected()) return res.status(201).json(await Restaurant.create(req.body));
+    const item = { _id: generateMemId('rest'), ...req.body };
+    memoryStore.restaurants.unshift(item);
+    res.status(201).json(item);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
 };
 
 export const addMenuItem = async (req, res) => {
-  const menuItem = await MenuItem.create({
-    ...req.body,
-    restaurant: req.params.id
-  });
-  res.status(201).json(menuItem);
+  try {
+    if (isDBConnected()) return res.status(201).json(await MenuItem.create({ ...req.body, restaurant: req.params.id }));
+    const item = { _id: generateMemId('menu'), ...req.body, restaurant: req.params.id };
+    memoryStore.menuItems.unshift(item);
+    res.status(201).json(item);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
 };`
     },
     {
@@ -476,45 +605,69 @@ export const addMenuItem = async (req, res) => {
       category: "backend",
       language: "javascript",
       content: `import Order from '../models/Order.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const createOrder = async (req, res) => {
-  const { restaurantId, items, totalAmount, deliveryAddress } = req.body;
-  if (!items || items.length === 0) return res.status(400).json({ message: 'Cart is empty' });
-
-  const order = await Order.create({
-    user: req.user._id,
-    restaurant: restaurantId,
-    items,
-    totalAmount,
-    deliveryAddress: deliveryAddress || '123 Gourmet St',
-    status: 'Placed'
-  });
-
-  res.status(201).json(order);
+  try {
+    const { restaurantId, items, totalAmount, deliveryAddress } = req.body;
+    if (!items || items.length === 0) return res.status(400).json({ message: 'Cart is empty' });
+    if (isDBConnected()) {
+      const order = await Order.create({
+        user: req.user._id, restaurant: restaurantId, items, totalAmount,
+        deliveryAddress: deliveryAddress || '123 Gourmet St', status: 'Placed'
+      });
+      return res.status(201).json(order);
+    }
+    const restObj = memoryStore.restaurants.find(r => r._id === restaurantId) || { name: 'Restaurant' };
+    const memOrder = {
+      _id: generateMemId('ford'), user: req.user._id, restaurant: restObj, items, totalAmount,
+      deliveryAddress: deliveryAddress || '123 Gourmet St', status: 'Placed', createdAt: new Date().toISOString()
+    };
+    memoryStore.orders.unshift(memOrder);
+    res.status(201).json(memOrder);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
 };
 
 export const getMyOrders = async (req, res) => {
-  const orders = await Order.find({ user: req.user._id })
-    .populate('restaurant', 'name image address')
-    .sort({ createdAt: -1 });
-  res.json(orders);
+  try {
+    if (isDBConnected()) {
+      return res.json(await Order.find({ user: req.user._id }).populate('restaurant', 'name image address').sort({ createdAt: -1 }));
+    }
+    res.json(memoryStore.orders.filter(o => o.user === req.user._id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const getAllOrders = async (req, res) => {
-  const orders = await Order.find()
-    .populate('user', 'name email')
-    .populate('restaurant', 'name')
-    .sort({ createdAt: -1 });
-  res.json(orders);
+  try {
+    if (isDBConnected()) {
+      return res.json(await Order.find().populate('user', 'name email').populate('restaurant', 'name').sort({ createdAt: -1 }));
+    }
+    res.json(memoryStore.orders);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const updateOrderStatus = async (req, res) => {
-  const { status } = req.body;
-  const order = await Order.findById(req.params.id);
-  if (!order) return res.status(404).json({ message: 'Order not found' });
-  order.status = status || order.status;
-  await order.save();
-  res.json(order);
+  try {
+    const { status } = req.body;
+    if (isDBConnected()) {
+      const order = await Order.findById(req.params.id);
+      if (!order) return res.status(404).json({ message: 'Order not found' });
+      order.status = status || order.status;
+      return res.json(await order.save());
+    }
+    const idx = memoryStore.orders.findIndex(o => o._id === req.params.id);
+    if (idx === -1) return res.status(404).json({ message: 'Order not found' });
+    memoryStore.orders[idx].status = status || memoryStore.orders[idx].status;
+    res.json(memoryStore.orders[idx]);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
 };`
     },
     {
@@ -571,6 +724,7 @@ export default router;`
       language: "javascript",
       content: `import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { isDBConnected, memoryStore } from '../config/db.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -578,7 +732,17 @@ export const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET || 'food_secret_key_123');
-      req.user = await User.findById(decoded.id).select('-password');
+      if (isDBConnected()) {
+        req.user = await User.findById(decoded.id).select('-password');
+      }
+      if (!req.user) {
+        const memUser = memoryStore.users.find(u => u._id === decoded.id);
+        if (memUser) {
+          const { password, ...safe } = memUser;
+          req.user = safe;
+        }
+      }
+      if (!req.user) return res.status(401).json({ message: 'Session invalid, please sign in again' });
       return next();
     } catch (err) {
       return res.status(401).json({ message: 'Token unauthorized' });
@@ -1037,13 +1201,34 @@ export default function HomePage({ onSelectRestaurant }) {
       content: `const BASE_URL = '/api';
 
 const getHeaders = () => {
-  const s = localStorage.getItem('food_user');
-  const token = s ? JSON.parse(s).token : null;
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: \`Bearer \${token}\` } : {})
-  };
+  try {
+    const s = localStorage.getItem('food_user');
+    const token = s ? JSON.parse(s).token : null;
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: \`Bearer \${token}\` } : {})
+    };
+  } catch {
+    return { 'Content-Type': 'application/json' };
+  }
 };
+
+async function parseResponse(res, fallbackMsg = 'Request failed') {
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { message: text };
+  }
+  if (!res.ok) {
+    if (res.status === 500 && !text) {
+      throw new Error('Backend server is unreachable on port 5001. Please start the backend terminal.');
+    }
+    throw new Error(data?.message || \`\${fallbackMsg} (HTTP \${res.status})\`);
+  }
+  return data;
+}
 
 export const foodApi = {
   async register(data) {
@@ -1052,7 +1237,7 @@ export const foodApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return await res.json();
+    return parseResponse(res, 'Registration failed');
   },
 
   async login(data) {
@@ -1061,7 +1246,7 @@ export const foodApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return await res.json();
+    return parseResponse(res, 'Login failed');
   },
 
   async getRestaurants(cuisine = 'All', search = '') {
@@ -1069,12 +1254,12 @@ export const foodApi = {
     if (cuisine && cuisine !== 'All') params.append('cuisine', cuisine);
     if (search) params.append('search', search);
     const res = await fetch(\`\${BASE_URL}/restaurants?\${params.toString()}\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load restaurants');
   },
 
   async getRestaurantById(id) {
     const res = await fetch(\`\${BASE_URL}/restaurants/\${id}\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load restaurant');
   },
 
   async placeOrder(data) {
@@ -1083,12 +1268,12 @@ export const foodApi = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    return await res.json();
+    return parseResponse(res, 'Failed to place order');
   },
 
   async getMyOrders() {
     const res = await fetch(\`\${BASE_URL}/orders/myorders\`, { headers: getHeaders() });
-    return await res.json();
+    return parseResponse(res, 'Failed to load orders');
   },
 
   async updateOrderStatus(id, status) {
@@ -1097,7 +1282,7 @@ export const foodApi = {
       headers: getHeaders(),
       body: JSON.stringify({ status })
     });
-    return await res.json();
+    return parseResponse(res, 'Order status update failed');
   }
 };`
     },
@@ -1210,6 +1395,28 @@ JWT_SECRET=food_secret_key_123`
     schemaDesign,
     apiEndpoints,
     files,
-    setupGuide
+    setupGuide,
+    seedStore: {
+      domainType: 'food',
+      users: [
+        { _id: 'usr-admin-food', name: 'Food App Admin', email: 'admin@food.com', role: 'admin' },
+        { _id: 'usr-cust-food', name: 'Alex Customer', email: 'user@food.com', role: 'customer' }
+      ],
+      collections: {
+        restaurants: [
+          { _id: 'rest-001', name: 'Artisan Pizza & Trattoria', cuisine: 'Italian', image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800', rating: 4.9, deliveryTime: '20-30 mins', deliveryFee: 1.99, address: '42 Napoli Way' },
+          { _id: 'rest-002', name: 'Sizzle Smash Burger Bar', cuisine: 'Burgers', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800', rating: 4.8, deliveryTime: '25-35 mins', deliveryFee: 2.49, address: '108 Downtown Blvd' },
+          { _id: 'rest-003', name: 'Sakura Ramen & Dim Sum', cuisine: 'Asian', image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800', rating: 4.9, deliveryTime: '30-40 mins', deliveryFee: 2.99, address: '77 Blossom Terrace' }
+        ],
+        menuitems: [
+          { _id: 'menu-001', restaurant: 'rest-001', name: 'Truffle Burrata Margherita', price: 18.50, description: 'San Marzano tomatoes, fresh burrata, black truffle oil.', category: 'Pizza', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600', isVegetarian: true },
+          { _id: 'menu-002', restaurant: 'rest-001', name: 'Handmade Tagliatelle Bolognese', price: 21.00, description: 'Slow-braised beef and pork ragù over fresh egg tagliatelle.', category: 'Pasta', image: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281033?w=600', isVegetarian: false },
+          { _id: 'menu-003', restaurant: 'rest-002', name: 'Double Wagyu Bacon Burger', price: 16.95, description: 'Two prime wagyu patties, smoked cheddar, crispy bacon.', category: 'Burgers', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600', isVegetarian: false },
+          { _id: 'menu-004', restaurant: 'rest-002', name: 'Truffle Parmesan Hand-cut Fries', price: 7.50, description: 'Crispy golden fries with white truffle oil and parmigiano.', category: 'Sides', image: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?w=600', isVegetarian: true },
+          { _id: 'menu-005', restaurant: 'rest-003', name: 'Tonkotsu Black Garlic Ramen', price: 17.50, description: 'Rich 16-hour pork broth, chashu pork belly, ajitsuke egg.', category: 'Ramen', image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600', isVegetarian: false }
+        ],
+        orders: []
+      }
+    }
   };
 }

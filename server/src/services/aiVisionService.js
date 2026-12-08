@@ -114,7 +114,8 @@ Do not include any markdown fences or other text, just pure JSON.
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
     });
 
     if (!res.ok) {
@@ -162,7 +163,8 @@ Do not include any markdown fences or other text, just pure JSON.
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
     });
 
     if (!res.ok) throw new Error(`OpenAI Vision HTTP ${res.status}`);

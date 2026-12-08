@@ -216,7 +216,9 @@ export function getEcommerceBlueprint(customTechStack = {}) {
       content: `import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { connectDB } from './config/db.js';
+import { connectDB, memoryStore } from './config/db.js';
+import User from './models/User.js';
+import Product from './models/Product.js';
 import authRoutes from './routes/authRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
@@ -228,8 +230,28 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Database connection
-connectDB();
+const ensureSeeded = async () => {
+  try {
+    const userCount = await User.countDocuments();
+    if (userCount === 0) {
+      await User.create([
+        { name: 'Store Administrator', email: 'admin@shop.com', password: 'password123', role: 'admin' },
+        { name: 'Jane Shopper', email: 'user@shop.com', password: 'password123', role: 'customer' }
+      ]);
+    }
+    const prodCount = await Product.countDocuments();
+    if (prodCount === 0 && memoryStore.products.length > 0) {
+      const seedDocs = memoryStore.products.map(({ _id, createdAt, updatedAt, ...rest }) => rest);
+      await Product.insertMany(seedDocs);
+      console.log(\`[DB] Auto-seeded \${seedDocs.length} sample products into MongoDB\`);
+    }
+  } catch (err) {
+    console.warn('[DB Seed] Non-fatal seed warning:', err.message);
+  }
+};
+
+// Database connection (with resilient in-memory fallback + auto-seeding)
+connectDB(ensureSeeded);
 
 // API Health Check
 app.get('/api/health', (req, res) => {
@@ -245,7 +267,11 @@ app.use('/api/orders', orderRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+process.on('unhandledRejection', (err) => {
+  console.error('[Server Warning] Unhandled promise rejection:', err?.message || err);
+});
+
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => {
   console.log(\`[Server] E-Commerce Backend running on port \${PORT}\`);
 });`
@@ -256,16 +282,121 @@ app.listen(PORT, () => {
       category: "backend",
       language: "javascript",
       content: `import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 
-export const connectDB = async () => {
+let dbConnected = false;
+
+export const isDBConnected = () => dbConnected && mongoose.connection.readyState === 1;
+
+export const generateMemId = (prefix = 'rec') =>
+  \`\${prefix}-\${Date.now().toString(36)}-\${Math.random().toString(36).slice(2, 6)}\`;
+
+const defaultHash = bcrypt.hashSync('password123', 10);
+
+export const memoryStore = {
+  users: [
+    {
+      _id: 'usr-admin-001',
+      name: 'Store Administrator',
+      email: 'admin@shop.com',
+      password: defaultHash,
+      role: 'admin',
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'usr-cust-002',
+      name: 'Jane Shopper',
+      email: 'user@shop.com',
+      password: defaultHash,
+      role: 'customer',
+      createdAt: new Date().toISOString()
+    }
+  ],
+  products: [
+    {
+      _id: 'prod-001',
+      title: 'Wireless Noise-Canceling Headphones',
+      price: 199.99,
+      description: 'Premium high-fidelity audio with active noise cancellation and 30-hour battery life.',
+      category: 'Electronics',
+      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800',
+      countInStock: 25,
+      rating: 4.9,
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'prod-002',
+      title: 'Mechanical Ergonomic Keyboard',
+      price: 129.50,
+      description: 'RGB backlit mechanical keyboard with hot-swappable tactile switches and wrist support.',
+      category: 'Electronics',
+      image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800',
+      countInStock: 15,
+      rating: 4.8,
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'prod-003',
+      title: 'Minimalist Leather Backpack',
+      price: 89.00,
+      description: 'Waterproof full-grain vegan leather backpack with dedicated 15-inch laptop sleeve.',
+      category: 'Fashion',
+      image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800',
+      countInStock: 40,
+      rating: 4.7,
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'prod-004',
+      title: 'Smart Fitness Watch Ultra',
+      price: 249.99,
+      description: 'Heart rate monitor, GPS tracking, sleep insights, and AMOLED touchscreen.',
+      category: 'Electronics',
+      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800',
+      countInStock: 18,
+      rating: 4.8,
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'prod-005',
+      title: 'Ceramic Drip Coffee Dripper & Mug',
+      price: 42.00,
+      description: 'Artisan stoneware pour-over brewer with matching heat-retentive barista mug.',
+      category: 'Home & Kitchen',
+      image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800',
+      countInStock: 30,
+      rating: 4.6,
+      createdAt: new Date().toISOString()
+    },
+    {
+      _id: 'prod-006',
+      title: 'Polarized UV Aviator Sunglasses',
+      price: 55.00,
+      description: 'Classic lightweight steel frame with polarized UV400 protective lenses.',
+      category: 'Fashion',
+      image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800',
+      countInStock: 50,
+      rating: 4.5,
+      createdAt: new Date().toISOString()
+    }
+  ],
+  orders: []
+};
+
+export const connectDB = async (onConnectedSeed) => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ecommerce', {
-      serverSelectionTimeoutMS: 3000
+      serverSelectionTimeoutMS: 2000
     });
+    dbConnected = true;
     console.log(\`[MongoDB] Connected: \${conn.connection.host}\`);
+    if (typeof onConnectedSeed === 'function') {
+      await onConnectedSeed();
+    }
   } catch (error) {
+    dbConnected = false;
     console.warn(\`[MongoDB Warning] Could not connect to MongoDB (\${error.message}).\`);
-    console.log('[MongoDB Fallback] Running with in-memory persistence layer.');
+    console.log('[MongoDB Fallback] Running in pre-seeded resilient in-memory mode.');
   }
 };`
     },
@@ -376,6 +507,7 @@ export default mongoose.models.Order || mongoose.model('Order', orderSchema);`
       language: "javascript",
       content: `import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { isDBConnected, memoryStore } from '../config/db.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -383,7 +515,19 @@ export const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET || 'codemind_secret_key_123');
-      req.user = await User.findById(decoded.id).select('-password');
+      if (isDBConnected()) {
+        req.user = await User.findById(decoded.id).select('-password');
+      }
+      if (!req.user) {
+        const memUser = memoryStore.users.find(u => u._id === decoded.id);
+        if (memUser) {
+          const { password, ...safe } = memUser;
+          req.user = safe;
+        }
+      }
+      if (!req.user) {
+        return res.status(401).json({ message: 'Session expired, please sign in again' });
+      }
       return next();
     } catch (error) {
       return res.status(401).json({ message: 'Not authorized, token validation failed' });
@@ -428,6 +572,8 @@ export const errorHandler = (err, req, res, next) => {
       language: "javascript",
       content: `import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'codemind_secret_key_123', {
@@ -436,55 +582,98 @@ const generateToken = (id) => {
 };
 
 export const registerUser = async (req, res) => {
-  const { name, email, password, role } = req.body;
-  if (!name || !email || !password) {
-    return res.status(400).json({ message: 'Please provide all required fields' });
-  }
-  const userExists = await User.findOne({ email });
-  if (userExists) {
-    return res.status(400).json({ message: 'User already exists with this email' });
-  }
-  const user = await User.create({
-    name,
-    email,
-    password,
-    role: role === 'admin' ? 'admin' : 'customer'
-  });
-  if (user) {
-    res.status(201).json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      token: generateToken(user._id)
+  try {
+    const { name, email, password, role } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Please provide all required fields' });
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    const assignedRole = role === 'admin' ? 'admin' : 'customer';
+
+    if (isDBConnected()) {
+      const userExists = await User.findOne({ email: cleanEmail });
+      if (userExists) {
+        return res.status(400).json({ message: 'User already exists with this email' });
+      }
+      const user = await User.create({ name, email: cleanEmail, password, role: assignedRole });
+      return res.status(201).json({
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        token: generateToken(user._id)
+      });
+    }
+
+    if (memoryStore.users.find(u => u.email === cleanEmail)) {
+      return res.status(400).json({ message: 'User already exists with this email' });
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const memUser = {
+      _id: generateMemId('usr'),
+      name,
+      email: cleanEmail,
+      password: hashedPassword,
+      role: assignedRole,
+      createdAt: new Date().toISOString()
+    };
+    memoryStore.users.push(memUser);
+    return res.status(201).json({
+      _id: memUser._id,
+      name: memUser.name,
+      email: memUser.email,
+      role: memUser.role,
+      token: generateToken(memUser._id)
     });
-  } else {
-    res.status(400).json({ message: 'Invalid user registration data' });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Registration failed' });
   }
 };
 
 export const loginUser = async (req, res) => {
-  const { email, password } = req.body;
-  const user = await User.findOne({ email });
-  if (user && (await user.matchPassword(password))) {
-    res.json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      token: generateToken(user._id)
-    });
-  } else {
+  try {
+    const { email, password } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (isDBConnected()) {
+      const user = await User.findOne({ email: cleanEmail });
+      if (user && (await user.matchPassword(password))) {
+        return res.json({
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          token: generateToken(user._id)
+        });
+      }
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    const memUser = memoryStore.users.find(u => u.email === cleanEmail);
+    if (memUser && (await bcrypt.compare(password || '', memUser.password))) {
+      return res.json({
+        _id: memUser._id,
+        name: memUser.name,
+        email: memUser.email,
+        role: memUser.role,
+        token: generateToken(memUser._id)
+      });
+    }
     res.status(401).json({ message: 'Invalid email or password' });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Login failed' });
   }
 };
 
 export const getUserProfile = async (req, res) => {
-  const user = await User.findById(req.user._id).select('-password');
-  if (user) {
-    res.json(user);
-  } else {
+  try {
+    if (isDBConnected()) {
+      const user = await User.findById(req.user._id).select('-password');
+      if (user) return res.json(user);
+    }
+    if (req.user) return res.json(req.user);
     res.status(404).json({ message: 'User not found' });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Failed to fetch profile' });
   }
 };`
     },
@@ -494,72 +683,102 @@ export const getUserProfile = async (req, res) => {
       category: "backend",
       language: "javascript",
       content: `import Product from '../models/Product.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const getProducts = async (req, res) => {
-  const keyword = req.query.keyword
-    ? {
-        title: {
-          $regex: req.query.keyword,
-          $options: 'i'
-        }
-      }
-    : {};
-
-  const categoryFilter = req.query.category && req.query.category !== 'All'
-    ? { category: req.query.category }
-    : {};
-
-  const products = await Product.find({ ...keyword, ...categoryFilter });
-  res.json(products);
+  try {
+    if (isDBConnected()) {
+      const keyword = req.query.keyword ? { title: { $regex: req.query.keyword, $options: 'i' } } : {};
+      const categoryFilter = req.query.category && req.query.category !== 'All' ? { category: req.query.category } : {};
+      const products = await Product.find({ ...keyword, ...categoryFilter }).sort({ createdAt: -1 });
+      return res.json(products);
+    }
+    const kw = (req.query.keyword || '').toLowerCase();
+    const cat = req.query.category;
+    const filtered = memoryStore.products.filter(p => {
+      if (cat && cat !== 'All' && p.category !== cat) return false;
+      if (kw && !p.title.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+    res.json(filtered);
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Failed to load products' });
+  }
 };
 
 export const getProductById = async (req, res) => {
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    res.json(product);
-  } else {
+  try {
+    const product = isDBConnected()
+      ? await Product.findById(req.params.id)
+      : memoryStore.products.find(p => p._id === req.params.id);
+    if (product) return res.json(product);
     res.status(404).json({ message: 'Product not found' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };
 
 export const createProduct = async (req, res) => {
-  const { title, price, description, image, category, countInStock } = req.body;
-  const product = new Product({
-    title: title || 'New Product Sample',
-    price: price || 49.99,
-    description: description || 'High-quality item crafted for great everyday utility.',
-    image: image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
-    category: category || 'Electronics',
-    countInStock: countInStock || 25
-  });
-  const createdProduct = await product.save();
-  res.status(201).json(createdProduct);
+  try {
+    const { title, price, description, image, category, countInStock } = req.body;
+    const payload = {
+      title: title || 'New Product Sample',
+      price: Number(price) || 49.99,
+      description: description || 'High-quality item crafted for great everyday utility.',
+      image: image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
+      category: category || 'Electronics',
+      countInStock: Number(countInStock) || 25,
+      rating: 4.8
+    };
+    if (isDBConnected()) {
+      const created = await Product.create(payload);
+      return res.status(201).json(created);
+    }
+    const memProd = { _id: generateMemId('prod'), ...payload, createdAt: new Date().toISOString() };
+    memoryStore.products.unshift(memProd);
+    res.status(201).json(memProd);
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Failed to create product' });
+  }
 };
 
 export const updateProduct = async (req, res) => {
-  const { title, price, description, image, category, countInStock } = req.body;
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    product.title = title ?? product.title;
-    product.price = price ?? product.price;
-    product.description = description ?? product.description;
-    product.image = image ?? product.image;
-    product.category = category ?? product.category;
-    product.countInStock = countInStock ?? product.countInStock;
-    const updated = await product.save();
-    res.json(updated);
-  } else {
-    res.status(404).json({ message: 'Product not found' });
+  try {
+    const { title, price, description, image, category, countInStock } = req.body;
+    if (isDBConnected()) {
+      const product = await Product.findById(req.params.id);
+      if (!product) return res.status(404).json({ message: 'Product not found' });
+      product.title = title ?? product.title;
+      product.price = price ?? product.price;
+      product.description = description ?? product.description;
+      product.image = image ?? product.image;
+      product.category = category ?? product.category;
+      product.countInStock = countInStock ?? product.countInStock;
+      return res.json(await product.save());
+    }
+    const idx = memoryStore.products.findIndex(p => p._id === req.params.id);
+    if (idx === -1) return res.status(404).json({ message: 'Product not found' });
+    memoryStore.products[idx] = { ...memoryStore.products[idx], ...req.body, updatedAt: new Date().toISOString() };
+    res.json(memoryStore.products[idx]);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
 };
 
 export const deleteProduct = async (req, res) => {
-  const product = await Product.findById(req.params.id);
-  if (product) {
-    await Product.deleteOne({ _id: product._id });
+  try {
+    if (isDBConnected()) {
+      const product = await Product.findById(req.params.id);
+      if (!product) return res.status(404).json({ message: 'Product not found' });
+      await Product.deleteOne({ _id: product._id });
+      return res.json({ message: 'Product removed successfully' });
+    }
+    const next = memoryStore.products.filter(p => p._id !== req.params.id);
+    if (next.length === memoryStore.products.length) return res.status(404).json({ message: 'Product not found' });
+    memoryStore.products = next;
     res.json({ message: 'Product removed successfully' });
-  } else {
-    res.status(404).json({ message: 'Product not found' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };`
     },
@@ -569,53 +788,78 @@ export const deleteProduct = async (req, res) => {
       category: "backend",
       language: "javascript",
       content: `import Order from '../models/Order.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const createOrder = async (req, res) => {
-  const { orderItems, shippingAddress, paymentMethod, totalPrice } = req.body;
-  if (!orderItems || orderItems.length === 0) {
-    return res.status(400).json({ message: 'No items in order' });
+  try {
+    const { orderItems, shippingAddress, paymentMethod, totalPrice } = req.body;
+    if (!orderItems || orderItems.length === 0) {
+      return res.status(400).json({ message: 'No items in order' });
+    }
+    const payload = {
+      user: req.user._id,
+      orderItems,
+      shippingAddress,
+      paymentMethod: paymentMethod || 'Mock Card Payment',
+      totalPrice,
+      isPaid: true,
+      paidAt: new Date().toISOString(),
+      paymentResult: {
+        id: 'TXN_' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+        status: 'COMPLETED',
+        update_time: new Date().toISOString(),
+        email_address: req.user.email
+      },
+      status: 'Processing'
+    };
+    if (isDBConnected()) {
+      return res.status(201).json(await Order.create(payload));
+    }
+    const memOrder = { _id: generateMemId('ord'), ...payload, user: { _id: req.user._id, name: req.user.name, email: req.user.email }, createdAt: new Date().toISOString() };
+    memoryStore.orders.unshift(memOrder);
+    res.status(201).json(memOrder);
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Order creation failed' });
   }
-
-  const order = new Order({
-    user: req.user._id,
-    orderItems,
-    shippingAddress,
-    paymentMethod: paymentMethod || 'Mock Card Payment',
-    totalPrice,
-    isPaid: true,
-    paidAt: new Date(),
-    paymentResult: {
-      id: 'TXN_' + Math.random().toString(36).substring(2, 10).toUpperCase(),
-      status: 'COMPLETED',
-      update_time: new Date().toISOString(),
-      email_address: req.user.email
-    },
-    status: 'Processing'
-  });
-
-  const createdOrder = await order.save();
-  res.status(201).json(createdOrder);
 };
 
 export const getMyOrders = async (req, res) => {
-  const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
-  res.json(orders);
+  try {
+    if (isDBConnected()) {
+      return res.json(await Order.find({ user: req.user._id }).sort({ createdAt: -1 }));
+    }
+    res.json(memoryStore.orders.filter(o => (o.user?._id || o.user) === req.user._id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const getAllOrders = async (req, res) => {
-  const orders = await Order.find({}).populate('user', 'id name email').sort({ createdAt: -1 });
-  res.json(orders);
+  try {
+    if (isDBConnected()) {
+      return res.json(await Order.find({}).populate('user', 'id name email').sort({ createdAt: -1 }));
+    }
+    res.json(memoryStore.orders);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const updateOrderStatus = async (req, res) => {
-  const { status } = req.body;
-  const order = await Order.findById(req.params.id);
-  if (order) {
-    order.status = status || order.status;
-    const updatedOrder = await order.save();
-    res.json(updatedOrder);
-  } else {
-    res.status(404).json({ message: 'Order not found' });
+  try {
+    const { status } = req.body;
+    if (isDBConnected()) {
+      const order = await Order.findById(req.params.id);
+      if (!order) return res.status(404).json({ message: 'Order not found' });
+      order.status = status || order.status;
+      return res.json(await order.save());
+    }
+    const idx = memoryStore.orders.findIndex(o => o._id === req.params.id);
+    if (idx === -1) return res.status(404).json({ message: 'Order not found' });
+    memoryStore.orders[idx].status = status || memoryStore.orders[idx].status;
+    res.json(memoryStore.orders[idx]);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
 };`
     },
@@ -842,20 +1086,41 @@ import OrdersPage from './pages/OrdersPage';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
 import AuthModal from './components/AuthModal';
+import { api } from './services/api';
 
 export default function App() {
   const [view, setView] = useState('home'); // 'home' | 'admin' | 'orders'
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
   const [cart, setCart] = useState(() => {
-    const saved = localStorage.getItem('cart');
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem('cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+
+  // Auto-authenticate demo administrator on first open so Catalog/Cart/Admin work immediately
+  useEffect(() => {
+    if (!user?.token) {
+      api.login({ email: 'admin@shop.com', password: 'password123' })
+        .then((res) => {
+          setUser(res);
+          localStorage.setItem('user', JSON.stringify(res));
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('cart', JSON.stringify(cart));
@@ -2079,16 +2344,37 @@ export default function OrdersPage({ user, onOpenAuth }) {
       name: "api.js",
       category: "frontend",
       language: "javascript",
-      content: `const BASE_URL = 'http://localhost:5000/api';
+      content: `const BASE_URL = '/api';
 
 const getHeaders = () => {
-  const user = localStorage.getItem('user');
-  const token = user ? JSON.parse(user).token : null;
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: \`Bearer \${token}\` } : {})
-  };
+  try {
+    const user = localStorage.getItem('user');
+    const token = user ? JSON.parse(user).token : null;
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: \`Bearer \${token}\` } : {})
+    };
+  } catch {
+    return { 'Content-Type': 'application/json' };
+  }
 };
+
+async function parseResponse(res, fallbackMsg = 'Request failed') {
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { message: text };
+  }
+  if (!res.ok) {
+    if (res.status === 500 && !text) {
+      throw new Error('Backend server is unreachable on port 5001. Please start the backend terminal.');
+    }
+    throw new Error(data?.message || \`\${fallbackMsg} (HTTP \${res.status})\`);
+  }
+  return data;
+}
 
 export const api = {
   async register(data) {
@@ -2097,9 +2383,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Registration failed');
-    return json;
+    return parseResponse(res, 'Registration failed');
   },
 
   async login(data) {
@@ -2108,9 +2392,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Login failed');
-    return json;
+    return parseResponse(res, 'Login failed');
   },
 
   async getProducts(keyword = '', category = 'All') {
@@ -2118,7 +2400,7 @@ export const api = {
     if (keyword) params.append('keyword', keyword);
     if (category && category !== 'All') params.append('category', category);
     const res = await fetch(\`\${BASE_URL}/products?\${params.toString()}\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load products');
   },
 
   async createProduct(productData) {
@@ -2127,9 +2409,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(productData)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Create product failed');
-    return json;
+    return parseResponse(res, 'Create product failed');
   },
 
   async deleteProduct(id) {
@@ -2137,7 +2417,7 @@ export const api = {
       method: 'DELETE',
       headers: getHeaders()
     });
-    return await res.json();
+    return parseResponse(res, 'Delete product failed');
   },
 
   async createOrder(orderData) {
@@ -2146,23 +2426,21 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(orderData)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Create order failed');
-    return json;
+    return parseResponse(res, 'Create order failed');
   },
 
   async getMyOrders() {
     const res = await fetch(\`\${BASE_URL}/orders/myorders\`, {
       headers: getHeaders()
     });
-    return await res.json();
+    return parseResponse(res, 'Failed to load orders');
   },
 
   async getAllOrders() {
     const res = await fetch(\`\${BASE_URL}/orders\`, {
       headers: getHeaders()
     });
-    return await res.json();
+    return parseResponse(res, 'Failed to load admin orders');
   },
 
   async updateOrderStatus(id, status) {
@@ -2171,7 +2449,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ status })
     });
-    return await res.json();
+    return parseResponse(res, 'Order status update failed');
   }
 };`
     },
@@ -2321,6 +2599,24 @@ NODE_ENV=development`
     schemaDesign,
     apiEndpoints,
     files,
-    setupGuide
+    setupGuide,
+    seedStore: {
+      domainType: 'ecommerce',
+      users: [
+        { _id: 'usr-admin-001', name: 'Store Administrator', email: 'admin@shop.com', role: 'admin' },
+        { _id: 'usr-cust-002', name: 'Jane Shopper', email: 'user@shop.com', role: 'customer' }
+      ],
+      collections: {
+        products: [
+          { _id: 'prod-001', title: 'Wireless Noise-Canceling Headphones', price: 199.99, description: 'Premium high-fidelity audio with active noise cancellation and 30-hour battery life.', category: 'Electronics', image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800', countInStock: 25, rating: 4.9 },
+          { _id: 'prod-002', title: 'Mechanical Ergonomic Keyboard', price: 129.50, description: 'RGB backlit mechanical keyboard with hot-swappable tactile switches and wrist support.', category: 'Electronics', image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800', countInStock: 15, rating: 4.8 },
+          { _id: 'prod-003', title: 'Minimalist Leather Backpack', price: 89.00, description: 'Waterproof full-grain vegan leather backpack with dedicated 15-inch laptop sleeve.', category: 'Fashion', image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800', countInStock: 40, rating: 4.7 },
+          { _id: 'prod-004', title: 'Smart Fitness Watch Ultra', price: 249.99, description: 'Heart rate monitor, GPS tracking, sleep insights, and AMOLED touchscreen.', category: 'Electronics', image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800', countInStock: 18, rating: 4.8 },
+          { _id: 'prod-005', title: 'Ceramic Drip Coffee Dripper & Mug', price: 42.00, description: 'Artisan stoneware pour-over brewer with matching heat-retentive barista mug.', category: 'Home & Kitchen', image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800', countInStock: 30, rating: 4.6 },
+          { _id: 'prod-006', title: 'Polarized UV Aviator Sunglasses', price: 55.00, description: 'Classic lightweight steel frame with polarized UV400 protective lenses.', category: 'Fashion', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800', countInStock: 50, rating: 4.5 }
+        ],
+        orders: []
+      }
+    }
   };
 }

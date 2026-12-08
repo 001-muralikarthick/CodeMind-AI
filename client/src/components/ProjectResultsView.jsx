@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import LiveAppPreview from './LiveAppPreview';
+import MonacoCodeViewer from './MonacoCodeViewer';
 
 export default function ProjectResultsView({ project: initialProject, onStartNew }) {
   const [project, setProject] = useState(initialProject);
@@ -502,40 +503,25 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
             </div>
           </div>
 
-          {/* Code Viewer Right Pane */}
+          {/* Code Viewer Right Pane (Interactive Monaco Editor) */}
           <div className="lg:col-span-8 flex flex-col">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2">
-                <FileCode className="w-4 h-4 text-indigo-400" />
-                <span className="font-mono text-sm font-bold text-white">{selectedFile?.path}</span>
-                <span className="text-[10px] text-slate-400 font-mono px-2 py-0.5 rounded bg-slate-800 uppercase">
-                  {selectedFile?.language || 'code'}
-                </span>
+            {selectedFile ? (
+              <MonacoCodeViewer
+                filePath={selectedFile.path}
+                language={selectedFile.language}
+                code={selectedFile.content}
+                readOnly={false}
+                height="500px"
+                onSave={async (fp, newContent) => {
+                  const res = await apiService.saveProjectFile(project.projectId, fp, newContent);
+                  if (res?.project) setProject(res.project);
+                }}
+              />
+            ) : (
+              <div className="h-[500px] bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-center text-xs text-slate-500">
+                Select a file from the left tree to inspect or edit in Monaco Editor.
               </div>
-
-              <button
-                onClick={handleCopyCode}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-400 font-bold">Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy File</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="flex-1 bg-slate-950 rounded-2xl p-4 overflow-x-auto border border-slate-800/80 font-mono text-xs text-slate-200 leading-relaxed max-h-[500px]">
-              <pre className="whitespace-pre">
-                {selectedFile?.content || '// Select a file from the left tree'}
-              </pre>
-            </div>
+            )}
           </div>
         </div>
       )}

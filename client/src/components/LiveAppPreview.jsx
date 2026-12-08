@@ -38,12 +38,17 @@ export default function LiveAppPreview({ project }) {
     (project?.prompt || '')
   ).toLowerCase();
 
-  // Detect domain
-  const isEcommerce = domain.includes('commerce') || domain.includes('shop') || domain.includes('store') || domain.includes('novamarket') || domain.includes('retail') || (domain.includes('cart') && (domain.includes('order') || domain.includes('product')));
-  const isGym = (domain.includes('gym') || domain.includes('fitness') || domain.includes('workout') || domain.includes('trainer')) && !isEcommerce;
-  const isCricket = (domain.includes('cricket') || domain.includes('match') || domain.includes('player') || domain.includes('wicket')) && !isEcommerce;
-  const isFood = (domain.includes('food') || domain.includes('restaurant') || domain.includes('menu') || domain.includes('dish') || domain.includes('tastedash') || domain.includes('pizza') || domain.includes('burger') || domain.includes('eat')) && !isEcommerce;
-  const isHospital = (domain.includes('hospital') || domain.includes('patient') || domain.includes('doctor') || domain.includes('clinic')) && !isEcommerce;
+  // Detect domain accurately with priority order (avoid false positives like "stores records" -> e-commerce)
+  const isCinema = /\b(movie|movies|cinema|ticket|tickets|theater|theatre|showtime|showtimes|cinetix|imax|box office)\b/.test(domain);
+  const isGym = /\b(gym|fitness|workout|trainer|bodybuilding)\b/.test(domain) && !isCinema;
+  const isCricket = /\b(cricket|match|player|wicket|tournament|ipl)\b/.test(domain) && !isCinema;
+  const isFood = /\b(food|restaurant|menu|dish|tastedash|pizza|burger|dining|delivery)\b/.test(domain) && !isCinema;
+  const isHospital = /\b(hospital|patient|doctor|clinic|healthcare|medical|appointment)\b/.test(domain) && !isCinema;
+  const isSchool = /\b(school|student|college|university|course|library|librarian|campus)\b/.test(domain) && !isCinema && !isHospital;
+  const isHotel = /\b(hotel|resort|room booking|real estate|property|car rental)\b/.test(domain) && !isCinema && !isHospital;
+  const isEcommerce = !isCinema && !isGym && !isCricket && !isFood && !isHospital && !isSchool && !isHotel &&
+    (/\b(e-commerce|ecommerce|online store|marketplace|novamarket|retail|shopping cart)\b/.test(domain) ||
+      (/\bproduct\b/.test(domain) && /\bcart\b/.test(domain)));
 
   // Extract entities from schema design if available
   const entities = useMemo(() => {
@@ -56,8 +61,8 @@ export default function LiveAppPreview({ project }) {
   // Generate interactive standalone HTML/CSS/JS document
   const previewHtml = useMemo(() => {
     const visual = project?.visualDesign?.designSystem;
-    const primaryColor = visual?.primaryColor || (isEcommerce ? '#6366f1' : isGym ? '#6366f1' : isCricket ? '#10b981' : isFood ? '#f59e0b' : '#3b82f6');
-    const accentColor = visual?.secondaryColor || (isEcommerce ? '#a855f7' : isGym ? '#8b5cf6' : isCricket ? '#059669' : isFood ? '#ef4444' : '#6366f1');
+    const primaryColor = visual?.primaryColor || (isCinema ? '#e11d48' : isHospital ? '#059669' : isEcommerce ? '#6366f1' : isGym ? '#f59e0b' : isCricket ? '#10b981' : isFood ? '#f59e0b' : '#3b82f6');
+    const accentColor = visual?.secondaryColor || (isCinema ? '#c026d3' : isHospital ? '#0d9488' : isEcommerce ? '#a855f7' : isGym ? '#ea580c' : isCricket ? '#059669' : isFood ? '#ef4444' : '#6366f1');
 
     let specificContent = '';
 
@@ -926,14 +931,143 @@ export default function LiveAppPreview({ project }) {
           </div>
         </div>
       `;
+    } else if (isCinema) {
+      specificContent = `
+        <!-- Cinema Hero Marquee -->
+        <div class="relative overflow-hidden rounded-2xl p-5 sm:p-6 mb-6 bg-gradient-to-br from-rose-600 via-fuchsia-700 to-zinc-900 border border-rose-500/40 shadow-xl">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/40 text-rose-200 border border-white/15 mb-2">🎬 NOW SHOWING IN IMAX & DOLBY</span>
+              <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">${title}</h2>
+              <p class="text-xs text-rose-100/80 mt-1">Select a movie showtime, pick your seats, and reserve instant e-tickets.</p>
+            </div>
+            <div class="flex items-center space-x-2 shrink-0">
+              <div class="bg-black/40 border border-white/15 rounded-xl px-4 py-2 text-center">
+                <div class="text-[10px] text-rose-200 uppercase">Bookings Today</div>
+                <div id="cinema-booking-count" class="text-lg font-black text-white">148</div>
+              </div>
+              <button onclick="openModal()" class="px-4 py-2.5 rounded-xl bg-white text-zinc-950 hover:bg-rose-50 text-xs font-extrabold shadow-lg transition">
+                + Add Movie
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Now Showing Movies Grid -->
+          <div class="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${[
+              { title: 'Dune: Part Two', genre: 'Sci-Fi / Adventure', duration: '166 min', rating: 'PG-13', price: 18, slot: '07:00 PM • IMAX', grad: 'from-amber-600 to-rose-800' },
+              { title: 'Oppenheimer', genre: 'Historical Drama', duration: '180 min', rating: 'R', price: 22, slot: '03:15 PM • Dolby', grad: 'from-rose-600 to-indigo-900' },
+              { title: 'Interstellar IMAX', genre: 'Sci-Fi / Thriller', duration: '169 min', rating: 'PG-13', price: 20, slot: '10:15 PM • VIP', grad: 'from-indigo-600 to-fuchsia-800' },
+              { title: 'Spider-Man: Beyond', genre: 'Action / Animation', duration: '140 min', rating: 'PG', price: 15, slot: '11:30 AM • Screen 1', grad: 'from-red-600 to-purple-800' }
+            ].map(m => `
+              <div class="bg-zinc-900/90 border border-zinc-800 hover:border-rose-500/50 rounded-2xl overflow-hidden transition flex flex-col justify-between">
+                <div class="h-24 bg-gradient-to-r ${m.grad} p-4 flex items-end justify-between">
+                  <span class="px-2 py-0.5 rounded-full bg-black/50 text-white text-[10px] font-bold">${m.rating}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold">${m.duration}</span>
+                </div>
+                <div class="p-4 space-y-3">
+                  <div>
+                    <h3 class="text-sm font-extrabold text-white">${m.title}</h3>
+                    <p class="text-[11px] text-zinc-400">${m.genre} • ${m.slot}</p>
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-zinc-800">
+                    <span class="text-sm font-black text-rose-400">$${m.price}.00</span>
+                    <button onclick="selectMovie('${m.title}', ${m.price}, '${m.slot}')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">
+                      Select Seats →
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Instant Ticket Reservation Box -->
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-5 space-y-4 h-fit">
+            <div class="flex items-center justify-between pb-3 border-b border-zinc-800">
+              <h3 class="text-sm font-extrabold text-white">🎟️ Ticket Checkout</h3>
+              <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-bold">Instant QR</span>
+            </div>
+            <div class="space-y-1 text-xs">
+              <div class="text-zinc-400">Selected Film</div>
+              <div id="cinema-selected-movie" class="font-bold text-white text-sm">Dune: Part Two</div>
+              <div id="cinema-selected-slot" class="text-[11px] text-rose-400">07:00 PM • IMAX</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-zinc-400 mb-2">Tap Seats to Toggle:</div>
+              <div class="grid grid-cols-4 gap-2 text-[11px] font-bold">
+                ${['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4'].map((s, idx) => `
+                  <button onclick="toggleSeat(this, '${s}')" class="py-1.5 rounded-lg border transition ${idx < 2 ? 'bg-rose-600 border-rose-500 text-white' : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-rose-500/50'}">${s}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="pt-3 border-t border-zinc-800 space-y-2 text-xs">
+              <div class="flex justify-between text-zinc-400"><span>Seats</span><span id="cinema-seats-label" class="text-white font-mono">A1, A2 (2)</span></div>
+              <div class="flex justify-between font-black text-sm text-white"><span>Total</span><span id="cinema-total" class="text-rose-400">$36.00</span></div>
+            </div>
+            <button onclick="confirmMovieBooking()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-lg transition">
+              Confirm Ticket Booking
+            </button>
+          </div>
+        </div>
+      `;
+    } else if (isHospital) {
+      specificContent = `
+        <!-- Clinical Header Banner -->
+        <div class="rounded-2xl p-5 sm:p-6 mb-6 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/25 border border-white/20">🏥 CLINICAL PORTAL</span>
+            <h2 class="text-xl sm:text-2xl font-black mt-1.5">${title}</h2>
+            <p class="text-xs text-emerald-50/90 mt-0.5">Live patient triage, doctor shifts, and consultation schedule.</p>
+          </div>
+          <button onclick="openModal()" class="px-4 py-2.5 rounded-xl bg-white text-emerald-900 font-extrabold text-xs shadow-lg hover:bg-emerald-50 shrink-0">+ Register Patient</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><div class="text-xs text-slate-400">Active Patients</div><div class="text-2xl font-black text-white mt-1">124</div><div class="text-[11px] text-emerald-400 mt-1">● 8 Admitted Today</div></div>
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><div class="text-xs text-slate-400">Doctors On-Duty</div><div class="text-2xl font-black text-white mt-1">18</div><div class="text-[11px] text-teal-400 mt-1">● 6 Departments Open</div></div>
+          <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl"><div class="text-xs text-slate-400">Consultations</div><div class="text-2xl font-black text-white mt-1">42</div><div class="text-[11px] text-cyan-400 mt-1">● Real-time Queue</div></div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <h3 class="text-sm font-bold text-white mb-4">Today's Consultation Schedule</h3>
+          <div class="space-y-3">
+            ${[
+              { patient: 'Aarav Sharma', doctor: 'Dr. Meera Nair (Cardiology)', slot: '10:30 AM', status: 'Checked In' },
+              { patient: 'Priya Krishnan', doctor: 'Dr. Vikram Rao (Orthopedics)', slot: '11:15 AM', status: 'Scheduled' },
+              { patient: 'Rohan Verma', doctor: 'Dr. Ananya Sen (Neurology)', slot: '12:00 PM', status: 'In Consultation' }
+            ].map(a => `
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl bg-slate-950 border border-slate-800 gap-2 text-xs">
+                <div>
+                  <div class="font-bold text-white">${a.patient}</div>
+                  <div class="text-slate-400">${a.doctor} • ${a.slot}</div>
+                </div>
+                <div class="flex items-center space-x-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold text-[10px]">${a.status}</span>
+                  <button onclick="showToast('✓ Updated consultation for ${a.patient}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Open</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
     } else {
       // Custom Domain Dynamic Builder
       specificContent = `
+        <div class="rounded-2xl p-5 mb-6 bg-gradient-to-r ${isSchool ? 'from-blue-600 to-indigo-800' : isHotel ? 'from-sky-600 to-teal-800' : 'from-indigo-600 to-purple-800'} text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-black">${title}</h2>
+            <p class="text-xs text-white/80 mt-0.5">${project?.requirementsAnalysis?.overview || 'Interactive domain portal generated by CodeMind AI'}</p>
+          </div>
+          <button onclick="openModal()" class="px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-extrabold shadow shrink-0">+ Add ${entities[0]?.name || 'Record'}</button>
+        </div>
+
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           ${entities.slice(0, 4).map((e, idx) => `
             <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
               <div class="text-xs text-slate-400 font-medium">${e.name} Records</div>
-              <div class="text-2xl font-bold text-white mt-1">${(idx + 1) * 24}</div>
+              <div class="text-2xl font-bold text-white mt-1">${(idx + 1) * 18}</div>
               <div class="text-[11px] text-emerald-400 mt-1 flex items-center">↑ Operational</div>
             </div>
           `).join('')}
@@ -943,38 +1077,35 @@ export default function LiveAppPreview({ project }) {
           <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
             <div>
               <h3 class="text-sm font-bold text-white">${entities[0]?.name || 'Domain'} Management Console</h3>
-              <p class="text-[11px] text-slate-400">Autonomous CRUD view generated by CodeMind AI</p>
+              <p class="text-[11px] text-slate-400">${entities.map(e => e.name).join(' • ')}</p>
             </div>
-            <button onclick="openModal()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-sm">
-              + New ${entities[0]?.name || 'Entry'}
-            </button>
           </div>
 
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-300">
               <thead class="text-slate-400 uppercase text-[10px] border-b border-slate-800 bg-slate-950/40">
                 <tr>
-                  <th class="py-3 px-4">Identifier / Title</th>
+                  <th class="py-3 px-4">${entities[0]?.name || 'Item'}</th>
                   <th class="py-3 px-4">Category</th>
-                  <th class="py-3 px-4">Created Date</th>
+                  <th class="py-3 px-4">Updated</th>
                   <th class="py-3 px-4">Status</th>
                   <th class="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/60">
                 <tr>
-                  <td class="py-3 px-4 font-semibold text-white">#001 - Primary Record</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono text-[10px]">Tier 1</span></td>
-                  <td class="py-3 px-4 text-slate-400">Nov 24, 2026</td>
+                  <td class="py-3 px-4 font-semibold text-white">${entities[0]?.name || 'Record'} Alpha</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono text-[10px]">Featured</span></td>
+                  <td class="py-3 px-4 text-slate-400">Today</td>
                   <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">Active</span></td>
-                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record verified successfully!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
+                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record opened!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
                 </tr>
                 <tr>
-                  <td class="py-3 px-4 font-semibold text-white">#002 - Secondary Asset</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono text-[10px]">Tier 2</span></td>
-                  <td class="py-3 px-4 text-slate-400">Nov 23, 2026</td>
+                  <td class="py-3 px-4 font-semibold text-white">${entities[1]?.name || entities[0]?.name || 'Record'} Beta</td>
+                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono text-[10px]">Verified</span></td>
+                  <td class="py-3 px-4 text-slate-400">Today</td>
                   <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">Active</span></td>
-                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record verified successfully!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
+                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record opened!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
                 </tr>
               </tbody>
             </table>
@@ -1139,6 +1270,46 @@ export default function LiveAppPreview({ project }) {
           }
           function addWicket() {
             showToast('WICKET! Pitch-side records updated.');
+          }
+
+          // Cinema Interactive Controller
+          let selectedTicketPrice = 18;
+          let selectedSeats = new Set(['A1', 'A2']);
+          function updateCinemaSummary() {
+            const seatLabel = document.getElementById('cinema-seats-label');
+            const totalEl = document.getElementById('cinema-total');
+            const arr = Array.from(selectedSeats);
+            if (seatLabel) seatLabel.textContent = arr.length ? arr.join(', ') + ' (' + arr.length + ')' : 'None (0)';
+            if (totalEl) totalEl.textContent = '$' + (arr.length * selectedTicketPrice).toFixed(2);
+          }
+          function selectMovie(title, price, slot) {
+            selectedTicketPrice = price;
+            const m = document.getElementById('cinema-selected-movie');
+            const s = document.getElementById('cinema-selected-slot');
+            if (m) m.textContent = title;
+            if (s) s.textContent = slot;
+            updateCinemaSummary();
+            showToast('🎬 Selected: ' + title + ' (' + slot + ')');
+          }
+          function toggleSeat(btn, seat) {
+            if (selectedSeats.has(seat)) {
+              selectedSeats.delete(seat);
+              btn.className = 'py-1.5 rounded-lg border transition bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-rose-500/50';
+            } else {
+              selectedSeats.add(seat);
+              btn.className = 'py-1.5 rounded-lg border transition bg-rose-600 border-rose-500 text-white';
+            }
+            updateCinemaSummary();
+          }
+          function confirmMovieBooking() {
+            if (selectedSeats.size === 0) {
+              showToast('Please tap at least one seat to book.');
+              return;
+            }
+            const c = document.getElementById('cinema-booking-count');
+            if (c) c.textContent = parseInt(c.textContent || '148', 10) + 1;
+            const m = document.getElementById('cinema-selected-movie')?.textContent || 'Movie';
+            showToast('🎟️ Tickets confirmed for ' + m + ' (' + Array.from(selectedSeats).join(', ') + ')!');
           }
 
           // Food Ordering App Controller

@@ -274,6 +274,10 @@ export function getCricketBlueprint(customTechStack = {}) {
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db.js';
+import User from './models/User.js';
+import Team from './models/Team.js';
+import Player from './models/Player.js';
+import Match from './models/Match.js';
 import authRoutes from './routes/authRoutes.js';
 import teamRoutes from './routes/teamRoutes.js';
 import playerRoutes from './routes/playerRoutes.js';
@@ -285,7 +289,47 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-connectDB();
+const ensureCricketSeeded = async () => {
+  try {
+    const userCount = await User.countDocuments();
+    let captain;
+    if (userCount === 0) {
+      await User.create({ name: 'Tournament Director', email: 'admin@cricket.com', password: 'password123', role: 'admin' });
+      captain = await User.create({ name: 'Club Captain', email: 'captain@cricket.com', password: 'password123', role: 'captain' });
+    }
+    const teamCount = await Team.countDocuments();
+    if (teamCount === 0) {
+      const teamA = await Team.create({
+        name: 'Chennai Super Kings', shortCode: 'CSK', city: 'Chennai',
+        logo: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400',
+        captainName: 'MS Dhoni', createdBy: captain?._id, matchesPlayed: 14, wins: 10, losses: 4
+      });
+      const teamB = await Team.create({
+        name: 'Mumbai Indians', shortCode: 'MI', city: 'Mumbai',
+        logo: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=400',
+        captainName: 'Rohit Sharma', createdBy: captain?._id, matchesPlayed: 14, wins: 9, losses: 5
+      });
+      await Player.create([
+        { name: 'MS Dhoni', team: teamA._id, role: 'Wicketkeeper', jerseyNumber: 7, battingStyle: 'Right-hand', runs: 5082, matches: 250 },
+        { name: 'Ravindra Jadeja', team: teamA._id, role: 'All-Rounder', jerseyNumber: 8, battingStyle: 'Left-hand', bowlingStyle: 'Left-arm Spin', runs: 2692, wickets: 152, matches: 226 },
+        { name: 'Rohit Sharma', team: teamB._id, role: 'Batsman', jerseyNumber: 45, battingStyle: 'Right-hand', runs: 6211, matches: 243 },
+        { name: 'Jasprit Bumrah', team: teamB._id, role: 'Bowler', jerseyNumber: 93, bowlingStyle: 'Right-arm Fast', wickets: 145, matches: 120 }
+      ]);
+      await Match.create({
+        title: 'CSK vs MI El Clásico', teamA: teamA._id, teamB: teamB._id,
+        venue: 'Wankhede Stadium, Mumbai', totalOvers: 20,
+        tossWinner: 'Chennai Super Kings', tossDecision: 'Bat', status: 'Live',
+        currentInnings: 'teamA', teamAScore: { runs: 168, wickets: 4, overs: 17, balls: 2 },
+        teamBScore: { runs: 0, wickets: 0, overs: 0, balls: 0 }, result: 'In Progress'
+      });
+      console.log('[DB] Auto-seeded Cricket teams, players, and match into MongoDB');
+    }
+  } catch (err) {
+    console.warn('[DB Seed] Non-fatal seed warning:', err.message);
+  }
+};
+
+connectDB(ensureCricketSeeded);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'healthy', system: 'Cricket Management Engine', timestamp: new Date().toISOString() });
@@ -296,7 +340,15 @@ app.use('/api/teams', teamRoutes);
 app.use('/api/players', playerRoutes);
 app.use('/api/matches', matchRoutes);
 
-const PORT = process.env.PORT || 5000;
+app.use((err, req, res, next) => {
+  res.status(res.statusCode && res.statusCode !== 200 ? res.statusCode : 500).json({ message: err.message || 'Server Error' });
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('[Server Warning] Unhandled promise rejection:', err?.message || err);
+});
+
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => {
   console.log(\`[Cricket API] Server running on port \${PORT}\`);
 });`
@@ -307,15 +359,55 @@ app.listen(PORT, () => {
       category: "backend",
       language: "javascript",
       content: `import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 
-export const connectDB = async () => {
+let dbConnected = false;
+
+export const isDBConnected = () => dbConnected && mongoose.connection.readyState === 1;
+
+export const generateMemId = (prefix = 'rec') =>
+  \`\${prefix}-\${Date.now().toString(36)}-\${Math.random().toString(36).slice(2, 6)}\`;
+
+const defaultHash = bcrypt.hashSync('password123', 10);
+
+export const memoryStore = {
+  users: [
+    { _id: 'usr-admin-cric', name: 'Tournament Director', email: 'admin@cricket.com', password: defaultHash, role: 'admin' },
+    { _id: 'usr-cap-cric', name: 'Club Captain', email: 'captain@cricket.com', password: defaultHash, role: 'captain' }
+  ],
+  teams: [
+    { _id: 'team-csk', name: 'Chennai Super Kings', shortCode: 'CSK', city: 'Chennai', logo: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400', captainName: 'MS Dhoni', matchesPlayed: 14, wins: 10, losses: 4 },
+    { _id: 'team-mi', name: 'Mumbai Indians', shortCode: 'MI', city: 'Mumbai', logo: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=400', captainName: 'Rohit Sharma', matchesPlayed: 14, wins: 9, losses: 5 }
+  ],
+  players: [
+    { _id: 'plr-1', name: 'MS Dhoni', team: 'team-csk', role: 'Wicketkeeper', jerseyNumber: 7, battingStyle: 'Right-hand', runs: 5082, matches: 250 },
+    { _id: 'plr-2', name: 'Ravindra Jadeja', team: 'team-csk', role: 'All-Rounder', jerseyNumber: 8, battingStyle: 'Left-hand', bowlingStyle: 'Left-arm Spin', runs: 2692, wickets: 152, matches: 226 },
+    { _id: 'plr-3', name: 'Rohit Sharma', team: 'team-mi', role: 'Batsman', jerseyNumber: 45, battingStyle: 'Right-hand', runs: 6211, matches: 243 },
+    { _id: 'plr-4', name: 'Jasprit Bumrah', team: 'team-mi', role: 'Bowler', jerseyNumber: 93, bowlingStyle: 'Right-arm Fast', wickets: 145, matches: 120 }
+  ],
+  matches: [
+    {
+      _id: 'match-1', title: 'CSK vs MI El Clásico', teamA: 'team-csk', teamB: 'team-mi',
+      venue: 'Wankhede Stadium, Mumbai', totalOvers: 20, tossWinner: 'Chennai Super Kings',
+      tossDecision: 'Bat', status: 'Live', currentInnings: 'teamA',
+      teamAScore: { runs: 168, wickets: 4, overs: 17, balls: 2 },
+      teamBScore: { runs: 0, wickets: 0, overs: 0, balls: 0 }, result: 'In Progress',
+      date: new Date().toISOString()
+    }
+  ]
+};
+
+export const connectDB = async (onConnectedSeed) => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cricket_db', {
-      serverSelectionTimeoutMS: 2500
+      serverSelectionTimeoutMS: 2000
     });
+    dbConnected = true;
     console.log(\`[MongoDB] Connected: \${conn.connection.host}\`);
+    if (typeof onConnectedSeed === 'function') await onConnectedSeed();
   } catch (err) {
-    console.warn('[MongoDB Warning] Could not connect to MongoDB. Running in resilient local storage mode.');
+    dbConnected = false;
+    console.warn('[MongoDB Warning] Could not connect to MongoDB. Running in pre-seeded resilient local storage mode.');
   }
 };`
     },
@@ -444,6 +536,7 @@ export default mongoose.models.Match || mongoose.model('Match', matchSchema);`
       language: "javascript",
       content: `import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { isDBConnected, memoryStore } from '../config/db.js';
 
 export const protect = async (req, res, next) => {
   let token;
@@ -451,7 +544,17 @@ export const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET || 'cricket_secret_key_123');
-      req.user = await User.findById(decoded.id).select('-password');
+      if (isDBConnected()) {
+        req.user = await User.findById(decoded.id).select('-password');
+      }
+      if (!req.user) {
+        const memUser = memoryStore.users.find(u => u._id === decoded.id);
+        if (memUser) {
+          const { password, ...safe } = memUser;
+          req.user = safe;
+        }
+      }
+      if (!req.user) return res.status(401).json({ message: 'Session invalid, please sign in again' });
       return next();
     } catch (error) {
       return res.status(401).json({ message: 'Not authorized, token failed' });
@@ -477,6 +580,8 @@ export const admin = (req, res, next) => {
       language: "javascript",
       content: `import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'cricket_secret_key_123', {
@@ -485,39 +590,45 @@ const generateToken = (id) => {
 };
 
 export const register = async (req, res) => {
-  const { name, email, password, role } = req.body;
-  const userExists = await User.findOne({ email });
-  if (userExists) {
-    return res.status(400).json({ message: 'User already exists' });
+  try {
+    const { name, email, password, role } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!name || !cleanEmail || !password) return res.status(400).json({ message: 'All fields are required' });
+    const assignedRole = role === 'admin' ? 'admin' : 'captain';
+
+    if (isDBConnected()) {
+      const userExists = await User.findOne({ email: cleanEmail });
+      if (userExists) return res.status(400).json({ message: 'User already exists' });
+      const user = await User.create({ name, email: cleanEmail, password, role: assignedRole });
+      return res.status(201).json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user._id) });
+    }
+    if (memoryStore.users.find(u => u.email === cleanEmail)) return res.status(400).json({ message: 'User already exists' });
+    const memUser = { _id: generateMemId('usr'), name, email: cleanEmail, password: await bcrypt.hash(password, 10), role: assignedRole };
+    memoryStore.users.push(memUser);
+    res.status(201).json({ _id: memUser._id, name: memUser.name, email: memUser.email, role: memUser.role, token: generateToken(memUser._id) });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Registration failed' });
   }
-  const user = await User.create({
-    name,
-    email,
-    password,
-    role: role === 'admin' ? 'admin' : 'captain'
-  });
-  res.status(201).json({
-    _id: user._id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    token: generateToken(user._id)
-  });
 };
 
 export const login = async (req, res) => {
-  const { email, password } = req.body;
-  const user = await User.findOne({ email });
-  if (user && (await user.matchPassword(password))) {
-    res.json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      token: generateToken(user._id)
-    });
-  } else {
+  try {
+    const { email, password } = req.body;
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (isDBConnected()) {
+      const user = await User.findOne({ email: cleanEmail });
+      if (user && (await user.matchPassword(password))) {
+        return res.json({ _id: user._id, name: user.name, email: user.email, role: user.role, token: generateToken(user._id) });
+      }
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+    const memUser = memoryStore.users.find(u => u.email === cleanEmail);
+    if (memUser && (await bcrypt.compare(password || '', memUser.password))) {
+      return res.json({ _id: memUser._id, name: memUser.name, email: memUser.email, role: memUser.role, token: generateToken(memUser._id) });
+    }
     res.status(401).json({ message: 'Invalid credentials' });
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Login failed' });
   }
 };`
     },
@@ -528,42 +639,70 @@ export const login = async (req, res) => {
       language: "javascript",
       content: `import Team from '../models/Team.js';
 import Player from '../models/Player.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const getTeams = async (req, res) => {
-  const search = req.query.search
-    ? { name: { $regex: req.query.search, $options: 'i' } }
-    : {};
-  const teams = await Team.find(search).sort({ wins: -1, name: 1 });
-  res.json(teams);
+  try {
+    if (isDBConnected()) {
+      const search = req.query.search ? { name: { $regex: req.query.search, $options: 'i' } } : {};
+      return res.json(await Team.find(search).sort({ wins: -1, name: 1 }));
+    }
+    const q = (req.query.search || '').toLowerCase();
+    res.json(memoryStore.teams.filter(t => !q || t.name.toLowerCase().includes(q)));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const getTeamById = async (req, res) => {
-  const team = await Team.findById(req.params.id);
-  if (!team) return res.status(404).json({ message: 'Team not found' });
-  const players = await Player.find({ team: team._id });
-  res.json({ team, players });
+  try {
+    if (isDBConnected()) {
+      const team = await Team.findById(req.params.id);
+      if (!team) return res.status(404).json({ message: 'Team not found' });
+      const players = await Player.find({ team: team._id });
+      return res.json({ team, players });
+    }
+    const team = memoryStore.teams.find(t => t._id === req.params.id);
+    if (!team) return res.status(404).json({ message: 'Team not found' });
+    const players = memoryStore.players.filter(p => p.team === team._id);
+    res.json({ team, players });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const createTeam = async (req, res) => {
-  const { name, shortCode, city, logo, captainName } = req.body;
-  if (!name || !shortCode) {
-    return res.status(400).json({ message: 'Name and Short Code are required' });
+  try {
+    const { name, shortCode, city, logo, captainName } = req.body;
+    if (!name || !shortCode) return res.status(400).json({ message: 'Name and Short Code are required' });
+    const payload = {
+      name, shortCode: shortCode.toUpperCase(), city: city || 'City Stadium',
+      logo: logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400',
+      captainName: captainName || 'Unassigned', createdBy: req.user?._id,
+      matchesPlayed: 0, wins: 0, losses: 0
+    };
+    if (isDBConnected()) return res.status(201).json(await Team.create(payload));
+    const memTeam = { _id: generateMemId('team'), ...payload };
+    memoryStore.teams.unshift(memTeam);
+    res.status(201).json(memTeam);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
-  const team = await Team.create({
-    name,
-    shortCode: shortCode.toUpperCase(),
-    city: city || 'City Stadium',
-    logo: logo || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400',
-    captainName: captainName || 'Unassigned',
-    createdBy: req.user?._id
-  });
-  res.status(201).json(team);
 };
 
 export const deleteTeam = async (req, res) => {
-  await Team.findByIdAndDelete(req.params.id);
-  await Player.deleteMany({ team: req.params.id });
-  res.json({ message: 'Team and affiliated players deleted' });
+  try {
+    if (isDBConnected()) {
+      await Team.findByIdAndDelete(req.params.id);
+      await Player.deleteMany({ team: req.params.id });
+      return res.json({ message: 'Team and affiliated players deleted' });
+    }
+    memoryStore.teams = memoryStore.teams.filter(t => t._id !== req.params.id);
+    memoryStore.players = memoryStore.players.filter(p => p.team !== req.params.id);
+    res.json({ message: 'Team and affiliated players deleted' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };`
     },
     {
@@ -572,38 +711,53 @@ export const deleteTeam = async (req, res) => {
       category: "backend",
       language: "javascript",
       content: `import Player from '../models/Player.js';
-import Team from '../models/Team.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
 
 export const getPlayers = async (req, res) => {
-  const filter = {};
-  if (req.query.teamId) filter.team = req.query.teamId;
-  if (req.query.role && req.query.role !== 'All') filter.role = req.query.role;
-
-  const players = await Player.find(filter).populate('team', 'name shortCode').sort({ runs: -1 });
-  res.json(players);
+  try {
+    if (isDBConnected()) {
+      const filter = {};
+      if (req.query.teamId) filter.team = req.query.teamId;
+      if (req.query.role && req.query.role !== 'All') filter.role = req.query.role;
+      return res.json(await Player.find(filter).populate('team', 'name shortCode').sort({ runs: -1 }));
+    }
+    const list = memoryStore.players
+      .filter(p => (!req.query.teamId || p.team === req.query.teamId) && (!req.query.role || req.query.role === 'All' || p.role === req.query.role))
+      .map(p => ({ ...p, team: memoryStore.teams.find(t => t._id === p.team) || p.team }));
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const addPlayer = async (req, res) => {
-  const { name, team, role, jerseyNumber, battingStyle, bowlingStyle } = req.body;
-  if (!name || !team) {
-    return res.status(400).json({ message: 'Player name and team are required' });
+  try {
+    const { name, team, role, jerseyNumber, battingStyle, bowlingStyle } = req.body;
+    if (!name || !team) return res.status(400).json({ message: 'Player name and team are required' });
+    const payload = {
+      name, team, role: role || 'Batsman', jerseyNumber: jerseyNumber || 10,
+      battingStyle: battingStyle || 'Right-hand', bowlingStyle: bowlingStyle || 'Right-arm Fast'
+    };
+    if (isDBConnected()) return res.status(201).json(await Player.create(payload));
+    const memPlr = { _id: generateMemId('plr'), ...payload, runs: 0, wickets: 0, matches: 0 };
+    memoryStore.players.unshift(memPlr);
+    res.status(201).json(memPlr);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
-
-  const player = await Player.create({
-    name,
-    team,
-    role: role || 'Batsman',
-    jerseyNumber: jerseyNumber || 10,
-    battingStyle: battingStyle || 'Right-hand',
-    bowlingStyle: bowlingStyle || 'Right-arm Fast'
-  });
-
-  res.status(201).json(player);
 };
 
 export const deletePlayer = async (req, res) => {
-  await Player.findByIdAndDelete(req.params.id);
-  res.json({ message: 'Player removed from roster' });
+  try {
+    if (isDBConnected()) {
+      await Player.findByIdAndDelete(req.params.id);
+      return res.json({ message: 'Player removed from roster' });
+    }
+    memoryStore.players = memoryStore.players.filter(p => p._id !== req.params.id);
+    res.json({ message: 'Player removed from roster' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };`
     },
     {
@@ -613,102 +767,96 @@ export const deletePlayer = async (req, res) => {
       language: "javascript",
       content: `import Match from '../models/Match.js';
 import Team from '../models/Team.js';
+import { isDBConnected, memoryStore, generateMemId } from '../config/db.js';
+
+const hydrateMatch = (m) => ({
+  ...m,
+  teamA: memoryStore.teams.find(t => t._id === (m.teamA?._id || m.teamA)) || m.teamA,
+  teamB: memoryStore.teams.find(t => t._id === (m.teamB?._id || m.teamB)) || m.teamB
+});
 
 export const getMatches = async (req, res) => {
-  const filter = {};
-  if (req.query.status) filter.status = req.query.status;
-
-  const matches = await Match.find(filter)
-    .populate('teamA', 'name shortCode logo')
-    .populate('teamB', 'name shortCode logo')
-    .sort({ date: -1 });
-  res.json(matches);
+  try {
+    if (isDBConnected()) {
+      const filter = req.query.status ? { status: req.query.status } : {};
+      return res.json(await Match.find(filter).populate('teamA', 'name shortCode logo').populate('teamB', 'name shortCode logo').sort({ date: -1 }));
+    }
+    res.json(memoryStore.matches.filter(m => !req.query.status || m.status === req.query.status).map(hydrateMatch));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 export const createMatch = async (req, res) => {
-  const { teamA, teamB, venue, totalOvers, tossWinner, tossDecision } = req.body;
-  if (!teamA || !teamB) {
-    return res.status(400).json({ message: 'Both teams are required to create a match' });
+  try {
+    const { teamA, teamB, venue, totalOvers, tossWinner, tossDecision } = req.body;
+    if (!teamA || !teamB) return res.status(400).json({ message: 'Both teams are required to create a match' });
+    if (isDBConnected()) {
+      const teamAObj = await Team.findById(teamA);
+      const teamBObj = await Team.findById(teamB);
+      const match = await Match.create({
+        title: \`\${teamAObj?.shortCode || 'Team A'} vs \${teamBObj?.shortCode || 'Team B'}\`,
+        teamA, teamB, venue: venue || 'National Cricket Ground', totalOvers: totalOvers || 20,
+        tossWinner: tossWinner || teamAObj?.name, tossDecision: tossDecision || 'Bat', status: 'Upcoming', createdBy: req.user?._id
+      });
+      return res.status(201).json(match);
+    }
+    const teamAObj = memoryStore.teams.find(t => t._id === teamA);
+    const teamBObj = memoryStore.teams.find(t => t._id === teamB);
+    const memMatch = {
+      _id: generateMemId('match'), title: \`\${teamAObj?.shortCode || 'Team A'} vs \${teamBObj?.shortCode || 'Team B'}\`,
+      teamA, teamB, venue: venue || 'National Cricket Ground', totalOvers: Number(totalOvers) || 20,
+      tossWinner: tossWinner || teamAObj?.name, tossDecision: tossDecision || 'Bat', status: 'Upcoming',
+      currentInnings: 'teamA', teamAScore: { runs: 0, wickets: 0, overs: 0, balls: 0 },
+      teamBScore: { runs: 0, wickets: 0, overs: 0, balls: 0 }, date: new Date().toISOString()
+    };
+    memoryStore.matches.unshift(memMatch);
+    res.status(201).json(hydrateMatch(memMatch));
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
-
-  const teamAObj = await Team.findById(teamA);
-  const teamBObj = await Team.findById(teamB);
-
-  const match = await Match.create({
-    title: \`\${teamAObj?.shortCode || 'Team A'} vs \${teamBObj?.shortCode || 'Team B'}\`,
-    teamA,
-    teamB,
-    venue: venue || 'National Cricket Ground',
-    totalOvers: totalOvers || 20,
-    tossWinner: tossWinner || teamAObj?.name,
-    tossDecision: tossDecision || 'Bat',
-    status: 'Upcoming',
-    createdBy: req.user?._id
-  });
-
-  res.status(201).json(match);
 };
 
 export const updateMatchScore = async (req, res) => {
-  const { runsToAdd = 0, isWicket = false, isExtra = false, markCompleted = false, result = '' } = req.body;
-  const match = await Match.findById(req.params.id);
-  if (!match) return res.status(404).json({ message: 'Match not found' });
+  try {
+    const { runsToAdd = 0, isWicket = false, isExtra = false, markCompleted = false, result = '' } = req.body;
+    const match = isDBConnected() ? await Match.findById(req.params.id) : memoryStore.matches.find(m => m._id === req.params.id);
+    if (!match) return res.status(404).json({ message: 'Match not found' });
 
-  match.status = 'Live';
-  const innings = match.currentInnings || 'teamA';
-  const scoreObj = innings === 'teamA' ? match.teamAScore : match.teamBScore;
-
-  // Update runs
-  scoreObj.runs += Number(runsToAdd);
-
-  // Update wickets
-  if (isWicket && scoreObj.wickets < 10) {
-    scoreObj.wickets += 1;
-  }
-
-  // Update legal balls (extras do not count towards balls)
-  if (!isExtra) {
-    scoreObj.balls += 1;
-    if (scoreObj.balls >= 6) {
-      scoreObj.overs += 1;
-      scoreObj.balls = 0;
+    match.status = 'Live';
+    const innings = match.currentInnings || 'teamA';
+    const scoreObj = innings === 'teamA' ? match.teamAScore : match.teamBScore;
+    scoreObj.runs += Number(runsToAdd);
+    if (isWicket && scoreObj.wickets < 10) scoreObj.wickets += 1;
+    if (!isExtra) {
+      scoreObj.balls += 1;
+      if (scoreObj.balls >= 6) { scoreObj.overs += 1; scoreObj.balls = 0; }
     }
-  }
-
-  // Switch innings if 10 wickets down or overs finished
-  if ((scoreObj.wickets >= 10 || scoreObj.overs >= match.totalOvers) && innings === 'teamA') {
-    match.currentInnings = 'teamB';
-  }
-
-  if (markCompleted || (innings === 'teamB' && (scoreObj.wickets >= 10 || scoreObj.overs >= match.totalOvers || scoreObj.runs > match.teamAScore.runs))) {
-    match.status = 'Completed';
-    if (!result) {
-      if (match.teamAScore.runs > match.teamBScore.runs) {
-        match.result = \`\${match.teamA} won by \${match.teamAScore.runs - match.teamBScore.runs} runs\`;
-      } else if (match.teamBScore.runs > match.teamAScore.runs) {
-        match.result = \`\${match.teamB} won by \${10 - match.teamBScore.wickets} wickets\`;
-      } else {
-        match.result = 'Match Tied';
-      }
-    } else {
-      match.result = result;
+    if ((scoreObj.wickets >= 10 || scoreObj.overs >= match.totalOvers) && innings === 'teamA') {
+      match.currentInnings = 'teamB';
     }
+    if (markCompleted || (innings === 'teamB' && (scoreObj.wickets >= 10 || scoreObj.overs >= match.totalOvers || scoreObj.runs > match.teamAScore.runs))) {
+      match.status = 'Completed';
+      match.result = result || (match.teamAScore.runs > match.teamBScore.runs ? 'Team A won' : match.teamBScore.runs > match.teamAScore.runs ? 'Team B won' : 'Match Tied');
+    }
+    if (isDBConnected()) return res.json(await match.save());
+    res.json(hydrateMatch(match));
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
-
-  const updatedMatch = await match.save();
-  res.json(updatedMatch);
 };
 
 export const getMatchRecords = async (req, res) => {
-  const records = await Match.find({ status: 'Completed' })
-    .populate('teamA', 'name shortCode logo')
-    .populate('teamB', 'name shortCode logo')
-    .sort({ updatedAt: -1 });
-
-  res.json({
-    totalCompletedMatches: records.length,
-    records
-  });
+  try {
+    if (isDBConnected()) {
+      const records = await Match.find({ status: 'Completed' }).populate('teamA', 'name shortCode logo').populate('teamB', 'name shortCode logo').sort({ updatedAt: -1 });
+      return res.json({ totalCompletedMatches: records.length, records });
+    }
+    const records = memoryStore.matches.filter(m => m.status === 'Completed').map(hydrateMatch);
+    res.json({ totalCompletedMatches: records.length, records });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };`
     },
     {
@@ -2305,16 +2453,37 @@ export default function AuthModal({ isOpen, onClose, onLogin }) {
       name: "api.js",
       category: "frontend",
       language: "javascript",
-      content: `const BASE_URL = 'http://localhost:5000/api';
+      content: `const BASE_URL = '/api';
 
 const getHeaders = () => {
-  const u = localStorage.getItem('cricket_user');
-  const token = u ? JSON.parse(u).token : null;
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: \`Bearer \${token}\` } : {})
-  };
+  try {
+    const u = localStorage.getItem('cricket_user');
+    const token = u ? JSON.parse(u).token : null;
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: \`Bearer \${token}\` } : {})
+    };
+  } catch {
+    return { 'Content-Type': 'application/json' };
+  }
 };
+
+async function parseResponse(res, fallbackMsg = 'Request failed') {
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { message: text };
+  }
+  if (!res.ok) {
+    if (res.status === 500 && !text) {
+      throw new Error('Backend server is unreachable on port 5001. Please start the backend terminal.');
+    }
+    throw new Error(data?.message || \`\${fallbackMsg} (HTTP \${res.status})\`);
+  }
+  return data;
+}
 
 export const cricketApi = {
   async register(data) {
@@ -2323,9 +2492,7 @@ export const cricketApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Registration failed');
-    return json;
+    return parseResponse(res, 'Registration failed');
   },
 
   async login(data) {
@@ -2334,14 +2501,12 @@ export const cricketApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Login failed');
-    return json;
+    return parseResponse(res, 'Login failed');
   },
 
   async getTeams() {
     const res = await fetch(\`\${BASE_URL}/teams\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load teams');
   },
 
   async createTeam(data) {
@@ -2350,9 +2515,7 @@ export const cricketApi = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Error creating team');
-    return json;
+    return parseResponse(res, 'Error creating team');
   },
 
   async deleteTeam(id) {
@@ -2360,14 +2523,14 @@ export const cricketApi = {
       method: 'DELETE',
       headers: getHeaders()
     });
-    return await res.json();
+    return parseResponse(res, 'Error deleting team');
   },
 
   async getPlayers(role = 'All') {
     const params = new URLSearchParams();
     if (role && role !== 'All') params.append('role', role);
     const res = await fetch(\`\${BASE_URL}/players?\${params.toString()}\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load players');
   },
 
   async addPlayer(data) {
@@ -2376,14 +2539,12 @@ export const cricketApi = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Error adding player');
-    return json;
+    return parseResponse(res, 'Error adding player');
   },
 
   async getMatches() {
     const res = await fetch(\`\${BASE_URL}/matches\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load matches');
   },
 
   async createMatch(data) {
@@ -2392,9 +2553,7 @@ export const cricketApi = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Error creating match');
-    return json;
+    return parseResponse(res, 'Error creating match');
   },
 
   async updateScore(matchId, data) {
@@ -2403,14 +2562,12 @@ export const cricketApi = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Error updating score');
-    return json;
+    return parseResponse(res, 'Error updating score');
   },
 
   async getMatchRecords() {
     const res = await fetch(\`\${BASE_URL}/matches/records\`);
-    return await res.json();
+    return parseResponse(res, 'Failed to load match records');
   }
 };`
     },
@@ -2524,6 +2681,34 @@ JWT_SECRET=cricket_secret_key_123`
     schemaDesign,
     apiEndpoints,
     files,
-    setupGuide
+    setupGuide,
+    seedStore: {
+      domainType: 'cricket',
+      users: [
+        { _id: 'usr-admin-cric', name: 'Tournament Director', email: 'admin@cricket.com', role: 'admin' },
+        { _id: 'usr-cap-cric', name: 'Club Captain', email: 'captain@cricket.com', role: 'captain' }
+      ],
+      collections: {
+        teams: [
+          { _id: 'team-csk', name: 'Chennai Super Kings', shortCode: 'CSK', city: 'Chennai', logo: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400', captainName: 'MS Dhoni', matchesPlayed: 14, wins: 10, losses: 4 },
+          { _id: 'team-mi', name: 'Mumbai Indians', shortCode: 'MI', city: 'Mumbai', logo: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=400', captainName: 'Rohit Sharma', matchesPlayed: 14, wins: 9, losses: 5 }
+        ],
+        players: [
+          { _id: 'plr-1', name: 'MS Dhoni', team: 'team-csk', role: 'Wicketkeeper', jerseyNumber: 7, battingStyle: 'Right-hand', runs: 5082, matches: 250 },
+          { _id: 'plr-2', name: 'Ravindra Jadeja', team: 'team-csk', role: 'All-Rounder', jerseyNumber: 8, battingStyle: 'Left-hand', bowlingStyle: 'Left-arm Spin', runs: 2692, wickets: 152, matches: 226 },
+          { _id: 'plr-3', name: 'Rohit Sharma', team: 'team-mi', role: 'Batsman', jerseyNumber: 45, battingStyle: 'Right-hand', runs: 6211, matches: 243 },
+          { _id: 'plr-4', name: 'Jasprit Bumrah', team: 'team-mi', role: 'Bowler', jerseyNumber: 93, bowlingStyle: 'Right-arm Fast', wickets: 145, matches: 120 }
+        ],
+        matches: [
+          {
+            _id: 'match-1', title: 'CSK vs MI El Clásico', teamA: 'team-csk', teamB: 'team-mi',
+            venue: 'Wankhede Stadium, Mumbai', totalOvers: 20, tossWinner: 'Chennai Super Kings',
+            tossDecision: 'Bat', status: 'Live', currentInnings: 'teamA',
+            teamAScore: { runs: 168, wickets: 4, overs: 17, balls: 2 },
+            teamBScore: { runs: 0, wickets: 0, overs: 0, balls: 0 }, result: 'In Progress'
+          }
+        ]
+      }
+    }
   };
 }

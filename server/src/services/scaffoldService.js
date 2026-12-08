@@ -5,8 +5,25 @@
  * out of the box with zero missing file errors.
  */
 
-export function enrichWithFullScaffold(blueprint) {
+import { applyMultiStackTargets } from './multiStackService.js';
+
+export function enrichWithFullScaffold(blueprint, techOptions = {}) {
   if (!blueprint || !blueprint.files) return blueprint;
+
+  const mergedTech = { ...(blueprint.techStack || {}), ...(techOptions || {}) };
+  const feLow = String(mergedTech.frontend || '').toLowerCase();
+  const beLow = String(mergedTech.backend || '').toLowerCase();
+  const isNonReactFe = feLow.includes('vue') || feLow.includes('angular') || feLow.includes('html') || feLow.includes('javascript');
+  const isJavaBe = beLow.includes('java') || beLow.includes('spring');
+
+  // If already enriched for non-React / Java target, preserve existing files cleanly
+  const existingPaths = new Set(blueprint.files.map(f => f.path));
+  if (
+    (isNonReactFe && (existingPaths.has('client/src/App.vue') || existingPaths.has('client/angular.json') || existingPaths.has('client/src/app.js'))) ||
+    (isJavaBe && existingPaths.has('backend/pom.xml'))
+  ) {
+    return blueprint;
+  }
 
   const title = blueprint.title || 'CodeMind Generated Application';
   const slug = (title || 'project').toLowerCase().trim().replace(/[\s\W-]+/g, '-');
@@ -25,9 +42,9 @@ export function enrichWithFullScaffold(blueprint) {
       "client"
     ],
     scripts: {
-      "server": "npm run dev --workspace=server",
+      "server": "npm run start --workspace=server",
       "client": "npm run dev --workspace=client",
-      "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+      "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run start --workspace=server\" \"npm run dev --workspace=client\"",
       "build": "npm run build --workspace=client"
     },
     devDependencies: {
@@ -65,9 +82,9 @@ echo.
 echo [Step 1/2] Installing root, backend, and frontend packages...
 call npm install
 echo.
-echo [Step 2/2] Starting Backend Server (Port 5001) and Frontend Client (Port 5173)...
+echo [Step 2/2] Starting Backend Server (Port 5001) and Frontend Client (Port 3000)...
 echo.
-echo - Frontend:  http://localhost:5173
+echo - Frontend:  http://localhost:3000
 echo - Backend:   http://localhost:5001
 echo.
 call npm run dev
@@ -296,10 +313,11 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    host: '127.0.0.1',
+    port: 3000,
     proxy: {
       '/api': {
-        target: 'http://localhost:5001',
+        target: 'http://127.0.0.1:5001',
         changeOrigin: true
       }
     }
@@ -401,9 +419,9 @@ NODE_ENV=development`;
     filePaths.add('server/.env.example');
   }
 
-  // 13. Update server/src/config/db.js to include resilient in-memory storage fallback
+  // 13. Update server/src/config/db.js to include resilient in-memory storage fallback (only if generator didn't already include one)
   const dbConfigIndex = files.findIndex(f => f.path === 'server/src/config/db.js');
-  if (dbConfigIndex !== -1) {
+  if (dbConfigIndex !== -1 && !files[dbConfigIndex].content.includes('memoryStore')) {
     files[dbConfigIndex].content = `import mongoose from 'mongoose';
 
 export const connectDB = async () => {
@@ -458,7 +476,7 @@ npm install
 npm run dev
 \`\`\`
 
-- **Frontend Client**: [http://localhost:5173](http://localhost:5173)
+- **Frontend Client**: [http://localhost:3000](http://localhost:3000)
 - **Backend API Server**: [http://localhost:5001](http://localhost:5001)
 
 ---
@@ -560,5 +578,5 @@ export default function ${componentName}(props) {
   }
 
   blueprint.files = files;
-  return blueprint;
+  return applyMultiStackTargets(blueprint, mergedTech);
 }

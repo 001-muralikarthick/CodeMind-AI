@@ -277,11 +277,11 @@ export default function PromptSection({
           {/* Natural Language Prompt Area */}
           <div className="relative">
             <textarea
-              rows={4}
+              rows={7}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="Describe your project (e.g. 'I want an online food ordering platform with menus, cart, and live order tracking...') or upload a screenshot below to auto-generate from design."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-white text-sm sm:text-base placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition resize-none leading-relaxed"
+              className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-4 pb-9 text-white text-sm leading-relaxed placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 transition resize-y"
             />
             <div className="absolute bottom-3 right-3 flex items-center space-x-3 text-[11px] text-slate-500 font-mono">
               {prompt.length > 0 && (

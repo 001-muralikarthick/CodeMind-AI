@@ -35,25 +35,84 @@ export const TECH_OPTIONS = {
   ]
 };
 
+function scoreKeywords(p, weightedTerms) {
+  let score = 0;
+  for (const [term, weight] of weightedTerms) {
+    if (p.includes(term)) score += weight;
+  }
+  return score;
+}
+
+export function detectWeightedDomain(prompt) {
+  const p = (prompt || '').toLowerCase();
+  const scores = {
+    food: scoreKeywords(p, [
+      ['food ordering', 10], ['food delivery', 10], ['restaurant', 6], ['restaurants', 6],
+      ['food item', 6], ['food menu', 6], ['dishes', 5], ['dish', 4], ['biryani', 5],
+      ['pizza', 4], ['burger', 4], ['cuisine', 5], ['vegetarian', 4], ['chef', 4],
+      ['kitchen', 4], ['meal', 4], ['food', 4], ['menu', 3]
+    ]),
+    ecommerce: scoreKeywords(p, [
+      ['e-commerce', 10], ['ecommerce', 10], ['online store', 7], ['online shopping', 7],
+      ['wishlist', 4], ['inventory', 3], ['sku', 4], ['retail', 5], ['marketplace', 5],
+      ['shop', 2], ['shopping', 1], ['product', 1], ['products', 1]
+    ]),
+    cricket: scoreKeywords(p, [
+      ['cricket', 12], ['wicket', 6], ['batsman', 6], ['bowler', 6], ['innings', 6],
+      ['scoreboard', 4], ['match', 3], ['player', 2], ['team', 2]
+    ]),
+    gym: scoreKeywords(p, [
+      ['gym', 10], ['fitness', 8], ['workout', 6], ['personal trainer', 6], ['trainer', 3], ['membership', 3]
+    ]),
+    hospital: scoreKeywords(p, [
+      ['hospital', 10], ['clinic', 8], ['patient', 6], ['doctor', 6], ['medical', 5], ['prescription', 5]
+    ]),
+    carRental: scoreKeywords(p, [
+      ['car rental', 10], ['vehicle rental', 8], ['self-drive', 6], ['fleet', 4]
+    ]),
+    hotel: scoreKeywords(p, [
+      ['hotel', 10], ['resort', 8], ['hospitality', 6], ['room booking', 6]
+    ]),
+    realEstate: scoreKeywords(p, [
+      ['real estate', 10], ['realtor', 8], ['property listing', 7], ['apartment', 4]
+    ]),
+    school: scoreKeywords(p, [
+      ['school', 8], ['college', 8], ['student', 5], ['gradebook', 6], ['curriculum', 5]
+    ]),
+    library: scoreKeywords(p, [
+      ['library', 10], ['librarian', 8], ['isbn', 6], ['borrow book', 6]
+    ])
+  };
+
+  let bestDomain = 'custom';
+  let bestScore = 0;
+  for (const [key, val] of Object.entries(scores)) {
+    if (val > bestScore) {
+      bestScore = val;
+      bestDomain = key;
+    }
+  }
+  return bestScore >= 4 ? bestDomain : 'custom';
+}
+
 export class AIService {
   /**
    * Step 1 -> Step 2: Understand requirements and prepare selectable technology choices
    */
   static analyzePromptRequirements(prompt) {
     const cleanPrompt = (prompt || '').trim();
-    const p = cleanPrompt.toLowerCase();
+    const detectedKey = detectWeightedDomain(cleanPrompt);
 
-    // Domain detection - E-Commerce prioritized so "e-commerce with cart and orders" is never mistaken for food!
-    const isEcommerce = p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || (p.includes('product') && (p.includes('cart') || p.includes('order') || p.includes('store') || p.includes('buy') || p.includes('wishlist')));
-    const isFood = (p.includes('food') || p.includes('restaurant') || p.includes('dish') || p.includes('meal') || p.includes('cuisine') || p.includes('pizza') || p.includes('burger')) && !isEcommerce;
-    const isCricket = (p.includes('cricket') || p.includes('player') || p.includes('match') || p.includes('wicket')) && !isEcommerce;
-    const isGym = (p.includes('gym') || p.includes('fitness') || p.includes('workout') || p.includes('trainer') || p.includes('membership')) && !isEcommerce;
-    const isHospital = (p.includes('hospital') || p.includes('doctor') || p.includes('patient') || p.includes('clinic') || p.includes('medical')) && !isEcommerce;
-    const isCarRental = (p.includes('car rental') || p.includes('vehicle') || (p.includes('car') && (p.includes('rent') || p.includes('hire')))) && !isEcommerce;
-    const isHotel = (p.includes('hotel') || p.includes('room') || p.includes('resort') || (p.includes('reservation') && !p.includes('food'))) && !isEcommerce;
-    const isRealEstate = (p.includes('real estate') || p.includes('property') || p.includes('realtor')) && !isEcommerce;
-    const isSchool = (p.includes('school') || p.includes('student') || p.includes('college') || p.includes('course')) && !isEcommerce;
-    const isLibrary = (p.includes('library') || p.includes('librarian') || p.includes('borrow book') || p.includes('books')) && !isEcommerce;
+    const isFood = detectedKey === 'food';
+    const isCricket = detectedKey === 'cricket';
+    const isGym = detectedKey === 'gym';
+    const isHospital = detectedKey === 'hospital';
+    const isCarRental = detectedKey === 'carRental';
+    const isHotel = detectedKey === 'hotel';
+    const isRealEstate = detectedKey === 'realEstate';
+    const isSchool = detectedKey === 'school';
+    const isLibrary = detectedKey === 'library';
+    const isEcommerce = detectedKey === 'ecommerce';
 
     const detectedFeatures = [];
     const clarificationQuestions = [];
@@ -271,31 +330,34 @@ export class AIService {
    * Step 4: Builds full codebase based on approved plan
    */
   static async generateCompleteProject(prompt, techOptions = {}) {
-    const p = (prompt || '').toLowerCase();
+    const cleanPrompt = (prompt || '').trim();
+    const forced = techOptions?._forcedDomain;
+    const detectedKey = forced || detectWeightedDomain(cleanPrompt);
     let blueprint;
 
-    const isEcommerce = p.includes('shopping') || p.includes('e-commerce') || p.includes('ecommerce') || (p.includes('product') && (p.includes('cart') || p.includes('order') || p.includes('store') || p.includes('buy') || p.includes('wishlist')));
-    const isFood = (p.includes('food') || p.includes('restaurant') || p.includes('dish') || p.includes('meal') || p.includes('cuisine') || p.includes('pizza') || p.includes('burger')) && !isEcommerce;
-    const isCricket = (p.includes('cricket') || (p.includes('team') && p.includes('player') && (p.includes('match') || p.includes('score')))) && !isEcommerce;
-
-    // 1. E-Commerce / Online Shopping Store (Prioritized)
-    if (isEcommerce) {
-      blueprint = getEcommerceBlueprint(techOptions);
-    }
-    // 2. Food Ordering & Delivery
-    else if (isFood) {
+    // 1. Food Ordering & Delivery
+    if (detectedKey === 'food' || detectedKey === 'food_ordering') {
       blueprint = getFoodOrderingBlueprint(techOptions);
     }
+    // 2. E-Commerce / Online Shopping Store
+    else if (detectedKey === 'ecommerce') {
+      blueprint = getEcommerceBlueprint(techOptions);
+    }
     // 3. Cricket / Sports Management
-    else if (isCricket) {
+    else if (detectedKey === 'cricket' || detectedKey === 'cricket_sports') {
       blueprint = getCricketBlueprint(techOptions);
     }
-    // 4. Custom domain (Gemini AI + Universal Domain Engine)
+    // 4. Custom / Specific domain (Gym, Hospital, School, Library, SaaS, Custom)
     else {
-      blueprint = await generateProjectBlueprint(prompt, techOptions);
+      blueprint = await generateProjectBlueprint(cleanPrompt, techOptions);
     }
 
-    // Guarantees all essential root package.json, client/index.html, Vite, Tailwind & DB fallback files are present
-    return enrichWithFullScaffold(blueprint);
+    // Preserve the user's actual requirements prompt instead of overwriting with template prompt
+    if (cleanPrompt) {
+      blueprint.prompt = cleanPrompt;
+    }
+
+    // Guarantees all essential stack configs (React/Vue/Angular/HTML, Express/Java/Python) & DB fallback files are present
+    return enrichWithFullScaffold(blueprint, techOptions);
   }
 }
