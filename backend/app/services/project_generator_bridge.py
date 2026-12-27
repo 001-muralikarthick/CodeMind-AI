@@ -23,7 +23,7 @@ async def run_node_generator(payload: Dict[str, Any]) -> Any:
             input=raw_input,
             capture_output=True,
             cwd=str(settings.WORKSPACE_ROOT),
-            timeout=60,
+            timeout=90,
         )
 
     proc = await asyncio.to_thread(_run_sync)
@@ -49,17 +49,55 @@ def _slugify(title: str) -> str:
     return re.sub(r"[\s\W-]+", "-", (title or "codemind-app").lower()).strip("-") or "codemind-app"
 
 
+def _resolve_db_mode(db_choice: str = "") -> str:
+    low = (db_choice or "").lower()
+    if "mysql" in low:
+        return "mysql"
+    if "postgres" in low:
+        return "postgresql"
+    if "sqlite" in low:
+        return "sqlite"
+    return "mongodb"
+
+
+def _build_sql_schema(schema_design: Dict[str, Any], db_mode: str, slug: str) -> str:
+    db_name = slug.replace("-", "_") + "_db"
+    lines = [f"-- CodeMind AI Auto-Generated {db_mode.upper()} Schema for {db_name}"]
+    if db_mode == "mysql":
+        lines.append(f"CREATE DATABASE IF NOT EXISTS `{db_name}`;")
+        lines.append(f"USE `{db_name}`;")
+    lines.append("")
+    if db_mode == "postgresql":
+        lines.append("CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id));")
+    else:
+        lines.append("CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc LONGTEXT NOT NULL, PRIMARY KEY (col, id));" if db_mode == "mysql" else "CREATE TABLE IF NOT EXISTS records (col TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id));")
+    lines.append("")
+    for col in (schema_design or {}).get("collections") or []:
+        tname = re.sub(r"[^a-zA-Z0-9_]", "_", str(col.get("name") or "items").lower())
+        cols_sql = ["  id VARCHAR(120) PRIMARY KEY"]
+        for f in col.get("fields") or []:
+            fname = re.sub(r"[^a-zA-Z0-9_]", "_", str(f.get("name") or ""))
+            if not fname or fname in ("_id", "id"):
+                continue
+            ftype_raw = str(f.get("type") or "String").lower()
+            sql_t = "DECIMAL(12,2)" if "number" in ftype_raw else "BOOLEAN" if "bool" in ftype_raw else "DATETIME" if "date" in ftype_raw else "VARCHAR(255)"
+            cols_sql.append(f"  {fname} {sql_t}")
+        cols_sql.append("  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+        lines.append(f"CREATE TABLE IF NOT EXISTS {tname} (\n" + ",\n".join(cols_sql) + "\n);\n")
+    return "\n".join(lines)
+
+
 async def generate_python_fullstack_project(prompt: str, tech_options: Dict[str, Any]) -> Dict[str, Any]:
     """
     Generates a complete full-stack React + Python (FastAPI or Django) application by pairing the
-    full multi-page, domain-themed React UI (all 7 styles/layouts) from the Node generator with a
-    complete, zero-bug dual-mode Python backend (MongoDB / SQLite / pre-seeded in-memory fallback).
+    full multi-page, domain-themed UI from the Node generator with a dual-mode Python backend
+    supporting MySQL, PostgreSQL, SQLite, or MongoDB (+ pre-seeded in-memory fallback).
     """
     be_choice = tech_options.get("backend", "Python + FastAPI")
     fe_choice = tech_options.get("frontend", "React")
     db_choice = tech_options.get("database", "MongoDB")
     is_django = "django" in be_choice.lower()
-    use_sqlite = "sqlite" in db_choice.lower()
+    db_mode = _resolve_db_mode(db_choice)
 
     # 1. Generate the full rich domain blueprint (all 7 UI styles + schemas + seedStore)
     node_bp = await run_node_generator({
@@ -69,13 +107,18 @@ async def generate_python_fullstack_project(prompt: str, tech_options: Dict[str,
     })
 
     base_title = node_bp.get("title") or "Custom Full-Stack Application"
-    app_title = f"{base_title} ({'Django' if is_django else 'FastAPI'} Edition)"
+    app_title = f"{base_title} ({'Django' if is_django else 'FastAPI'} + {db_choice} Edition)"
     slug = _slugify(base_title)
+    sql_db_name = slug.replace("-", "_") + "_db"
     seed_store = node_bp.get("seedStore") or {
         "domainType": "generic",
         "users": [{"_id": "usr-admin-001", "name": "Alex Johnson (Admin)", "email": "admin@app.com", "role": "admin"}],
         "collections": {},
     }
+
+    schema_design = dict(node_bp.get("schemaDesign") or {})
+    if db_mode != "mongodb":
+        schema_design["type"] = f"Relational SQL ({db_choice})"
 
     # 2. Reuse ALL client files (React, Vue, Angular, or HTML/CSS/JS) & ensure proxy targets Python :8001
     client_files: List[Dict[str, Any]] = []
@@ -88,7 +131,7 @@ async def generate_python_fullstack_project(prompt: str, tech_options: Dict[str,
             item["content"] = re.sub(r"http://127\.0\.0\.1:\d+", "http://127.0.0.1:8001", item["content"])
         client_files.append(item)
 
-    # 3. Shared dual-mode Python Persistence + JWT Auth engine (MongoDB / SQLite / pre-seeded Memory fallback)
+    # 3. Shared Multi-DB Python Persistence + JWT Auth engine (MySQL / PostgreSQL / SQLite / MongoDB + Memory fallback)
     db_store_py = f'''import hashlib
 import hmac
 import json
@@ -100,8 +143,14 @@ from typing import Any, Dict, List, Optional
 import jwt
 
 JWT_SECRET = os.getenv("JWT_SECRET", "codemind-production-secret-key-2026")
-MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017/{slug}_db")
-USE_SQLITE = {str(use_sqlite)}
+DB_MODE = {json.dumps(db_mode)}
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017/{sql_db_name}")
+MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1")
+MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
+MYSQL_USER = os.getenv("MYSQL_USER", "root")
+MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
+MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "{sql_db_name}")
+POSTGRES_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5432/{sql_db_name}")
 DOMAIN_TYPE = {json.dumps(seed_store.get("domainType", "generic"))}
 
 SEED_USERS = {json.dumps(seed_store.get("users", []), indent=2)}
@@ -156,34 +205,71 @@ MEMORY_COLLECTIONS: Dict[str, List[Dict[str, Any]]] = {{
 
 _mongo_db = None
 _sqlite_conn = None
+_mysql_conn = None
+_pg_conn = None
+
+
+def _seed_sql(cursor, placeholder: str, conn):
+    cur = cursor
+    cur.execute(f"SELECT COUNT(*) FROM records WHERE col = {{placeholder}}", ("users",))
+    if cur.fetchone()[0] == 0:
+        for u in MEMORY_USERS:
+            cur.execute(f"INSERT INTO records (col, id, doc) VALUES ({{placeholder}}, {{placeholder}}, {{placeholder}})", ("users", u["_id"], json.dumps(u)))
+        for col_name, rows in MEMORY_COLLECTIONS.items():
+            for row in rows:
+                rid = str(row.get("_id") or gen_id(col_name[:3]))
+                row["_id"] = rid
+                cur.execute(f"INSERT INTO records (col, id, doc) VALUES ({{placeholder}}, {{placeholder}}, {{placeholder}})", (col_name, rid, json.dumps(row)))
+        conn.commit()
 
 
 def init_persistence():
-    global _mongo_db, _sqlite_conn
-    if USE_SQLITE:
+    global _mongo_db, _sqlite_conn, _mysql_conn, _pg_conn
+    if DB_MODE == "sqlite":
         os.makedirs("data", exist_ok=True)
         _sqlite_conn = sqlite3.connect("data/app.db", check_same_thread=False)
         _sqlite_conn.execute(
             "CREATE TABLE IF NOT EXISTS records (col TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id))"
         )
-        cur = _sqlite_conn.execute("SELECT COUNT(*) FROM records WHERE col = 'users'")
-        if cur.fetchone()[0] == 0:
-            for u in MEMORY_USERS:
-                _sqlite_conn.execute("INSERT INTO records (col, id, doc) VALUES (?, ?, ?)", ("users", u["_id"], json.dumps(u)))
-            for col_name, rows in MEMORY_COLLECTIONS.items():
-                for row in rows:
-                    rid = str(row.get("_id") or gen_id(col_name[:3]))
-                    row["_id"] = rid
-                    _sqlite_conn.execute("INSERT INTO records (col, id, doc) VALUES (?, ?, ?)", (col_name, rid, json.dumps(row)))
-            _sqlite_conn.commit()
+        _seed_sql(_sqlite_conn.cursor(), "?", _sqlite_conn)
         print("[DB] Connected to persistent SQLite store (data/app.db)")
+        return
+
+    if DB_MODE == "mysql":
+        try:
+            import pymysql
+            conn = pymysql.connect(host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER, password=MYSQL_PASSWORD, connect_timeout=2, autocommit=False)
+            cur = conn.cursor()
+            cur.execute(f"CREATE DATABASE IF NOT EXISTS `{{MYSQL_DATABASE}}`")
+            cur.execute(f"USE `{{MYSQL_DATABASE}}`")
+            cur.execute("CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc LONGTEXT NOT NULL, PRIMARY KEY (col, id))")
+            _mysql_conn = conn
+            _seed_sql(cur, "%s", conn)
+            print(f"[DB] Connected to MySQL database: {{MYSQL_DATABASE}}")
+        except Exception as exc:
+            _mysql_conn = None
+            print(f"[DB] MySQL not detected locally ({{exc}}). Running in pre-seeded MySQL-schema in-memory mode.")
+        return
+
+    if DB_MODE == "postgresql":
+        try:
+            import psycopg
+            conn = psycopg.connect(POSTGRES_URL, connect_timeout=2)
+            cur = conn.cursor()
+            cur.execute("CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id))")
+            _pg_conn = conn
+            _seed_sql(cur, "%s", conn)
+            print("[DB] Connected to PostgreSQL database.")
+        except Exception as exc:
+            _pg_conn = None
+            print(f"[DB] PostgreSQL not detected locally ({{exc}}). Running in pre-seeded PostgreSQL-schema in-memory mode.")
         return
 
     try:
         from pymongo import MongoClient
         client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=1500)
         client.admin.command("ping")
-        db_name = MONGODB_URI.rsplit("/", 1)[-1].split("?")[0] or "{slug}_db"
+        db_name = MONGODB_URI.rsplit("/", 1)[-1].split("?")[0] or "{sql_db_name}"
         _mongo_db = client[db_name]
         if _mongo_db["users"].count_documents({{}}) == 0 and MEMORY_USERS:
             _mongo_db["users"].insert_many([dict(u) for u in MEMORY_USERS])
@@ -196,11 +282,23 @@ def init_persistence():
         print("[DB] MongoDB not detected locally. Running in pre-seeded resilient Python in-memory mode.")
 
 
+def _sql_conn_and_ph():
+    if _sqlite_conn is not None:
+        return _sqlite_conn, "?"
+    if _mysql_conn is not None:
+        return _mysql_conn, "%s"
+    if _pg_conn is not None:
+        return _pg_conn, "%s"
+    return None, None
+
+
 def find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     clean = (email or "").strip().lower()
-    if _sqlite_conn is not None:
-        rows = _sqlite_conn.execute("SELECT doc FROM records WHERE col = 'users'").fetchall()
-        for (doc_str,) in rows:
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"SELECT doc FROM records WHERE col = {{ph}}", ("users",))
+        for (doc_str,) in cur.fetchall():
             u = json.loads(doc_str)
             if u.get("email", "").lower() == clean:
                 return u
@@ -214,8 +312,11 @@ def find_user_by_email(email: str) -> Optional[Dict[str, Any]]:
 
 
 def find_user_by_id(uid: str) -> Optional[Dict[str, Any]]:
-    if _sqlite_conn is not None:
-        row = _sqlite_conn.execute("SELECT doc FROM records WHERE col = 'users' AND id = ?", (uid,)).fetchone()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"SELECT doc FROM records WHERE col = {{ph}} AND id = {{ph}}", ("users", uid))
+        row = cur.fetchone()
         return json.loads(row[0]) if row else None
     if _mongo_db is not None:
         doc = _mongo_db["users"].find_one({{"_id": uid}})
@@ -239,9 +340,11 @@ def register_user(name: str, email: str, password: str, role: str = "user") -> D
         "role": role if role in ("admin", "user", "customer", "captain") else "user",
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }}
-    if _sqlite_conn is not None:
-        _sqlite_conn.execute("INSERT INTO records (col, id, doc) VALUES (?, ?, ?)", ("users", user_doc["_id"], json.dumps(user_doc)))
-        _sqlite_conn.commit()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"INSERT INTO records (col, id, doc) VALUES ({{ph}}, {{ph}}, {{ph}})", ("users", user_doc["_id"], json.dumps(user_doc)))
+        sconn.commit()
     elif _mongo_db is not None:
         _mongo_db["users"].insert_one(dict(user_doc))
     else:
@@ -284,9 +387,11 @@ def _matches_query(doc: Dict[str, Any], params: Dict[str, str]) -> bool:
 
 def list_records(collection: str, params: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
     params = params or {{}}
-    if _sqlite_conn is not None:
-        rows = _sqlite_conn.execute("SELECT doc FROM records WHERE col = ?", (collection,)).fetchall()
-        items = [json.loads(r[0]) for r in rows]
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"SELECT doc FROM records WHERE col = {{ph}}", (collection,))
+        items = [json.loads(r[0]) for r in cur.fetchall()]
     elif _mongo_db is not None:
         items = []
         for d in _mongo_db[collection].find():
@@ -310,8 +415,11 @@ def list_records(collection: str, params: Optional[Dict[str, str]] = None) -> Li
 
 
 def get_record(collection: str, item_id: str) -> Optional[Dict[str, Any]]:
-    if _sqlite_conn is not None:
-        row = _sqlite_conn.execute("SELECT doc FROM records WHERE col = ? AND id = ?", (collection, item_id)).fetchone()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"SELECT doc FROM records WHERE col = {{ph}} AND id = {{ph}}", (collection, item_id))
+        row = cur.fetchone()
         return json.loads(row[0]) if row else None
     if _mongo_db is not None:
         doc = _mongo_db[collection].find_one({{"_id": item_id}})
@@ -346,9 +454,11 @@ def create_record(collection: str, payload: Dict[str, Any], user: Optional[Dict[
         doc.setdefault("teamAScore", {{"runs": 0, "wickets": 0, "overs": 0, "balls": 0}})
         doc.setdefault("teamBScore", {{"runs": 0, "wickets": 0, "overs": 0, "balls": 0}})
 
-    if _sqlite_conn is not None:
-        _sqlite_conn.execute("INSERT INTO records (col, id, doc) VALUES (?, ?, ?)", (collection, doc["_id"], json.dumps(doc)))
-        _sqlite_conn.commit()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"INSERT INTO records (col, id, doc) VALUES ({{ph}}, {{ph}}, {{ph}})", (collection, doc["_id"], json.dumps(doc)))
+        sconn.commit()
     elif _mongo_db is not None:
         _mongo_db[collection].insert_one(dict(doc))
     else:
@@ -361,9 +471,11 @@ def update_record(collection: str, item_id: str, patch: Dict[str, Any]) -> Optio
     if not existing:
         return None
     updated = {{**existing, **{{k: v for k, v in patch.items() if k != "_id"}}, "updatedAt": datetime.now(timezone.utc).isoformat()}}
-    if _sqlite_conn is not None:
-        _sqlite_conn.execute("UPDATE records SET doc = ? WHERE col = ? AND id = ?", (json.dumps(updated), collection, item_id))
-        _sqlite_conn.commit()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"UPDATE records SET doc = {{ph}} WHERE col = {{ph}} AND id = {{ph}}", (json.dumps(updated), collection, item_id))
+        sconn.commit()
     elif _mongo_db is not None:
         _mongo_db[collection].replace_one({{"_id": item_id}}, updated)
     else:
@@ -376,9 +488,11 @@ def update_record(collection: str, item_id: str, patch: Dict[str, Any]) -> Optio
 
 
 def delete_record(collection: str, item_id: str) -> bool:
-    if _sqlite_conn is not None:
-        cur = _sqlite_conn.execute("DELETE FROM records WHERE col = ? AND id = ?", (collection, item_id))
-        _sqlite_conn.commit()
+    sconn, ph = _sql_conn_and_ph()
+    if sconn is not None:
+        cur = sconn.cursor()
+        cur.execute(f"DELETE FROM records WHERE col = {{ph}} AND id = {{ph}}", (collection, item_id))
+        sconn.commit()
         return cur.rowcount > 0
     if _mongo_db is not None:
         res = _mongo_db[collection].delete_one({{"_id": item_id}})
@@ -391,8 +505,10 @@ def delete_record(collection: str, item_id: str) -> bool:
     return True
 '''
 
+    db_req = "pymysql>=1.1.0\n" if db_mode == "mysql" else "psycopg[binary]>=3.2.0\n" if db_mode == "postgresql" else "" if db_mode == "sqlite" else "pymongo>=4.10.0\n"
+
     if is_django:
-        requirements_txt = "Django>=5.1\ndjango-cors-headers>=4.4\nPyJWT>=2.10.0\npymongo>=4.10.0\n"
+        requirements_txt = f"Django>=5.1\ndjango-cors-headers>=4.4\nPyJWT>=2.10.0\n{db_req}"
         django_manage = '''#!/usr/bin/env python
 import os
 import sys
@@ -545,6 +661,9 @@ def update_match_score(request, item_id):
 
 def collection_root(request, collection):
     if request.method == "GET":
+        if collection == "users":
+            safe_users = [{{k: v for k, v in u.items() if k != "password"}} for u in db_store.list_records("users")]
+            return JsonResponse(safe_users, safe=False)
         return JsonResponse(db_store.list_records(collection, dict(request.GET.items())), safe=False)
     if request.method == "POST":
         user = db_store.decode_token(request.headers.get("Authorization"))
@@ -588,7 +707,7 @@ def collection_item(request, collection, item_id):
         ]
         backend_cmd = "python backend/manage.py runserver 127.0.0.1:8001 --noreload"
     else:
-        requirements_txt = "fastapi>=0.115.0\nuvicorn[standard]>=0.32.0\npydantic>=2.9.0\nPyJWT>=2.10.0\npython-dotenv>=1.0.1\npymongo>=4.10.0\n"
+        requirements_txt = f"fastapi>=0.115.0\nuvicorn[standard]>=0.32.0\npydantic>=2.9.0\nPyJWT>=2.10.0\npython-dotenv>=1.0.1\n{db_req}"
         fastapi_main = f'''from typing import Any, Dict, Optional
 from fastapi import FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -690,6 +809,8 @@ def update_match_score(item_id: str, body: Dict[str, Any], authorization: Option
 
 @app.get("/api/{{collection}}")
 def list_collection(collection: str, request: Request):
+    if collection == "users":
+        return [{{k: v for k, v in u.items() if k != "password"}} for u in db_store.list_records("users")]
     return db_store.list_records(collection, dict(request.query_params))
 
 
@@ -774,11 +895,31 @@ def delete_collection_item(collection: str, item_id: str, authorization: Optiona
         f"2. Open **http://localhost:3000** (Backend API runs on **http://127.0.0.1:8001**).\n"
     )
 
+    env_db_line = (
+        f"MYSQL_HOST=127.0.0.1\nMYSQL_PORT=3306\nMYSQL_USER=root\nMYSQL_PASSWORD=\nMYSQL_DATABASE={sql_db_name}\n"
+        if db_mode == "mysql"
+        else f"DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/{sql_db_name}\n"
+        if db_mode == "postgresql"
+        else "SQLITE_PATH=data/app.db\n"
+        if db_mode == "sqlite"
+        else f"MONGODB_URI=mongodb://127.0.0.1:27017/{sql_db_name}\n"
+    )
+    extra_db_files: List[Dict[str, Any]] = []
+    if db_mode != "mongodb":
+        extra_db_files.append({
+            "path": "database/schema.sql",
+            "name": "schema.sql",
+            "category": "database",
+            "language": "sql",
+            "content": _build_sql_schema(schema_design, db_mode, slug),
+        })
+
     files: List[Dict[str, Any]] = [
         {"path": "package.json", "name": "package.json", "category": "root", "language": "json", "content": root_pkg},
         {"path": "run.bat", "name": "run.bat", "category": "root", "language": "bat", "content": run_bat},
         {"path": "README.md", "name": "README.md", "category": "documentation", "language": "markdown", "content": readme},
-        {"path": ".env.example", "name": ".env.example", "category": "config", "language": "dotenv", "content": f"PORT=8001\nMONGODB_URI=mongodb://127.0.0.1:27017/{slug}_db\nJWT_SECRET=codemind-production-secret-key-2026\n"},
+        {"path": ".env.example", "name": ".env.example", "category": "config", "language": "dotenv", "content": f"PORT=8001\n{env_db_line}JWT_SECRET=codemind-production-secret-key-2026\n"},
+        *extra_db_files,
         *backend_files,
         *client_files,
     ]
@@ -804,11 +945,14 @@ def delete_collection_item(collection: str, item_id: str, authorization: Optiona
             ],
         },
         "folderStructure": [
-            {"name": "backend/", "type": "folder", "description": f"{be_choice} server & dual-mode DB store"},
-            {"name": "client/", "type": "folder", "description": "Full domain-themed React frontend"},
+            {"name": "backend/", "type": "folder", "description": f"{be_choice} server & {db_choice} persistence store"},
+            {"name": "client/", "type": "folder", "description": f"Full domain-themed {fe_choice} frontend"},
+            *([{"name": "database/schema.sql", "type": "file", "description": f"{db_choice} relational SQL schema"}] if db_mode != "mongodb" else []),
         ],
-        "schemaDesign": node_bp.get("schemaDesign"),
+        "schemaDesign": schema_design,
         "apiEndpoints": node_bp.get("apiEndpoints"),
+        "visualDesign": node_bp.get("visualDesign") or tech_options.get("_visualDesign"),
+        "seedStore": seed_store,
         "files": files,
         "setupGuide": {
             "steps": [{"title": "1-Click Launch", "command": "run.bat (Frontend :3000 + Python API :8001)"}],

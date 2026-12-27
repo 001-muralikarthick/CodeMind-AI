@@ -84,7 +84,7 @@ export default function ProjectGeneratorPage() {
     setError(null);
     setSelectedTech(techChoices);
     try {
-      const plan = await apiService.generateProjectPlan(prompt, techChoices);
+      const plan = await apiService.generateProjectPlan(prompt, techChoices, analysis?.visualDesign);
       if (analysis?.visualDesign) plan.visualDesign = analysis.visualDesign;
       setGeneratedPlan(plan);
       setCurrentStage('plan_review');
@@ -229,6 +229,7 @@ export default function ProjectGeneratorPage() {
       {currentStage === 'tech_selection' && analysis && (
         <TechStackSelector
           analysis={analysis}
+          initialSelection={selectedTech}
           onGeneratePlan={handleGeneratePlan}
           onBack={() => setCurrentStage('prompt')}
           isPlanning={isPlanning}

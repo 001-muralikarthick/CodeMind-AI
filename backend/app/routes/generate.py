@@ -42,6 +42,7 @@ class ScreenshotReq(BaseModel):
 class PlanReq(BaseModel):
     prompt: str
     techSelection: Optional[Dict[str, Any]] = None
+    visualDesign: Optional[Dict[str, Any]] = None
 
 
 class StartReq(BaseModel):
@@ -112,6 +113,8 @@ async def create_project_plan(body: PlanReq):
     ai_intent = await analyze_project_prompt_with_ai(body.prompt)
     if ai_intent and ai_intent.get("domainKey"):
         tech["_forcedDomain"] = ai_intent["domainKey"]
+    if body.visualDesign:
+        tech["_visualDesign"] = body.visualDesign
 
     if "python" in (tech.get("backend") or "").lower() or "django" in (tech.get("backend") or "").lower():
         bp = await generate_complete_blueprint(body.prompt, tech)
@@ -194,6 +197,8 @@ async def stream_generation_pipeline(project_id: str):
             ai_intent = await analyze_project_prompt_with_ai(project["prompt"])
             if ai_intent and ai_intent.get("domainKey"):
                 tech_opts["_forcedDomain"] = ai_intent["domainKey"]
+            if project.get("visualDesign"):
+                tech_opts["_visualDesign"] = project.get("visualDesign")
             blueprint = await generate_complete_blueprint(project["prompt"], tech_opts)
 
             steps_state = project.get("steps") or [
@@ -224,6 +229,8 @@ async def stream_generation_pipeline(project_id: str):
                 "folderStructure": blueprint.get("folderStructure"),
                 "schemaDesign": blueprint.get("schemaDesign"),
                 "apiEndpoints": blueprint.get("apiEndpoints"),
+                "visualDesign": blueprint.get("visualDesign") or project.get("visualDesign"),
+                "seedStore": blueprint.get("seedStore"),
                 "files": blueprint.get("files", []),
                 "setupGuide": blueprint.get("setupGuide"),
             }

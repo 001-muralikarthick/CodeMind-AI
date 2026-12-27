@@ -16,11 +16,12 @@ export function enrichWithFullScaffold(blueprint, techOptions = {}) {
   const isNonReactFe = feLow.includes('vue') || feLow.includes('angular') || feLow.includes('html') || feLow.includes('javascript');
   const isJavaBe = beLow.includes('java') || beLow.includes('spring');
 
-  // If already enriched for non-React / Java target, preserve existing files cleanly
+  // If already enriched for non-React / Java / SQL target, preserve existing files cleanly
   const existingPaths = new Set(blueprint.files.map(f => f.path));
   if (
     (isNonReactFe && (existingPaths.has('client/src/App.vue') || existingPaths.has('client/angular.json') || existingPaths.has('client/src/app.js'))) ||
-    (isJavaBe && existingPaths.has('backend/pom.xml'))
+    (isJavaBe && existingPaths.has('backend/pom.xml')) ||
+    existingPaths.has('database/schema.sql')
   ) {
     return blueprint;
   }
@@ -499,13 +500,9 @@ npm run dev
 
 ---
 
-## 💾 Database Configuration
-- By default, the application connects to local MongoDB at \`mongodb://127.0.0.1:27017/${slug}_db\`.
-- **Zero-Config Resilience**: If MongoDB is not running on your machine, CodeMind AI's built-in resilient in-memory mode activates automatically so you can test all features immediately!
-- To use a cloud MongoDB Atlas database, simply paste your connection URI into \`server/.env\`:
-  \`\`\`env
-  MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/${slug}_db
-  \`\`\`
+## 💾 Database Configuration (${mergedTech.database || 'MongoDB'})
+- Configured database target: **${mergedTech.database || 'MongoDB'}**${String(mergedTech.database || '').toLowerCase().includes('mongo') ? ` (\`mongodb://127.0.0.1:27017/${slug}_db\`)` : ` (SQL schema included at \`database/schema.sql\`)`}.
+- **Zero-Config Resilience**: If the external database service is not running locally, the built-in pre-seeded persistence mode activates automatically so all features work immediately!
 
 ---
 

@@ -3,6 +3,7 @@ import { getCricketBlueprint } from './generators/cricketGenerator.js';
 import { getEcommerceBlueprint } from './generators/ecommerceGenerator.js';
 import { generateProjectBlueprint } from './generators/genericGenerator.js';
 import { enrichWithFullScaffold } from './scaffoldService.js';
+import { synthesizeBespokeHtmlApp, synthesizeBespokeReactOverview } from './aiSynthesizer.js';
 
 export const TECH_OPTIONS = {
   frontend: [
@@ -301,7 +302,7 @@ export class AIService {
    * Step 3: Generate detailed project plan for user review & approval before generating code
    */
   static async generateProjectPlan(prompt, techSelection = {}) {
-    const blueprint = await this.generateCompleteProject(prompt, techSelection);
+    const blueprint = await this.generateCompleteProject(prompt, { ...techSelection, _skipSynthesizer: true });
 
     return {
       title: blueprint.title,
@@ -356,8 +357,42 @@ export class AIService {
     if (cleanPrompt) {
       blueprint.prompt = cleanPrompt;
     }
+    if (techOptions?._visualDesign && !blueprint.visualDesign) {
+      blueprint.visualDesign = techOptions._visualDesign;
+    }
 
     // Guarantees all essential stack configs (React/Vue/Angular/HTML, Express/Java/Python) & DB fallback files are present
-    return enrichWithFullScaffold(blueprint, techOptions);
+    const enriched = enrichWithFullScaffold(blueprint, techOptions);
+
+    // Phase 1 Lovable Engine: Synthesize bespoke UI tailored to prompt & uploaded screenshot when LLM key is active
+    const aiChoice = String(techOptions?.aiModel || 'Gemini').toLowerCase();
+    const feChoice = String(techOptions?.frontend || enriched?.techStack?.frontend || 'React').toLowerCase();
+    const isBuiltInOnly = aiChoice.includes('built-in') || Boolean(techOptions?._skipSynthesizer);
+    const shouldSynthesize = !isBuiltInOnly && (
+      Boolean(techOptions?._visualDesign) ||
+      !['food', 'food_ordering', 'ecommerce', 'cricket', 'cricket_sports'].includes(detectedKey)
+    );
+
+    if (shouldSynthesize) {
+      try {
+        if (feChoice.includes('html') || feChoice.includes('javascript')) {
+          await synthesizeBespokeHtmlApp({
+            prompt: cleanPrompt,
+            blueprint: enriched,
+            visualDesign: techOptions?._visualDesign || enriched.visualDesign,
+          });
+        } else if (!feChoice.includes('vue') && !feChoice.includes('angular')) {
+          await synthesizeBespokeReactOverview({
+            prompt: cleanPrompt,
+            blueprint: enriched,
+            visualDesign: techOptions?._visualDesign || enriched.visualDesign,
+          });
+        }
+      } catch (err) {
+        console.warn('[AIService] Bespoke synthesizer fallback:', err.message);
+      }
+    }
+
+    return enriched;
   }
 }

@@ -185,14 +185,14 @@ const LOCAL_TECH_ADVICE = {
   }
 };
 
-export default function TechStackSelector({ analysis, onGeneratePlan, onBack, isPlanning }) {
-  const [frontend, setFrontend] = useState('React');
-  const [backend, setBackend] = useState('Node.js + Express');
-  const [database, setDatabase] = useState('MongoDB');
-  const [aiModel, setAiModel] = useState('Gemini');
-  const [scope, setScope] = useState('Full-stack application');
-  const [withAuth, setWithAuth] = useState(true);
-  const [withPayment, setWithPayment] = useState(true);
+export default function TechStackSelector({ analysis, initialSelection = null, onGeneratePlan, onBack, isPlanning }) {
+  const [frontend, setFrontend] = useState(initialSelection?.frontend || 'React');
+  const [backend, setBackend] = useState(initialSelection?.backend || 'Node.js + Express');
+  const [database, setDatabase] = useState(initialSelection?.database || 'MongoDB');
+  const [aiModel, setAiModel] = useState(initialSelection?.aiModel || 'Gemini');
+  const [scope, setScope] = useState(initialSelection?.scope || 'Full-stack application');
+  const [withAuth, setWithAuth] = useState(initialSelection?.withAuth ?? true);
+  const [withPayment, setWithPayment] = useState(initialSelection?.withPayment ?? true);
 
   // Standout Feature: Technology Advisor Active View
   const [focusedTech, setFocusedTech] = useState('React');
@@ -512,7 +512,7 @@ export default function TechStackSelector({ analysis, onGeneratePlan, onBack, is
                     <span>{opt.label}</span>
                     {opt.val === 'OpenAI' && aiModel === 'OpenAI' && (
                       <span className="text-[10px] text-slate-400 block font-normal mt-0.5">
-                        Reads OPENAI_API_KEY from server/.env
+                        Reads OPENAI_API_KEY from backend/.env (auto-fallbacks to Gemini)
                       </span>
                     )}
                   </div>

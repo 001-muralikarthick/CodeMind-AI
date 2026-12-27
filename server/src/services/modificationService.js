@@ -1,5 +1,6 @@
 import { CodeQualityService } from './codeQualityService.js';
 import { ProjectRepository } from '../models/Project.js';
+import { synthesizeProjectModification } from './aiSynthesizer.js';
 
 export class ModificationService {
   /**
@@ -16,7 +17,56 @@ export class ModificationService {
     const addedFiles = [];
     let updatedFileList = [...(project.files || [])];
 
-    // Scenario A: Add Admin Dashboard / Sales Report / Analytics
+    // Phase 3 Lovable AI Chat-to-Edit: Use LLM to modify actual UI/backend code per instruction
+    const aiMod = await synthesizeProjectModification({ project, instruction: cleanReq }).catch(() => null);
+    if (aiMod) {
+      for (const mod of aiMod.modifiedFiles || []) {
+        const idx = updatedFileList.findIndex((f) => f.path === mod.path);
+        if (idx !== -1) {
+          updatedFileList[idx] = { ...updatedFileList[idx], content: mod.content };
+          modifiedFiles.push(mod.path);
+        } else {
+          updatedFileList.push({
+            path: mod.path,
+            name: mod.path.split('/').pop(),
+            category: mod.path.startsWith('client/') ? 'frontend' : 'backend',
+            language: mod.path.endsWith('.css') ? 'css' : mod.path.endsWith('.html') ? 'html' : 'javascript',
+            content: mod.content,
+          });
+          addedFiles.push(mod.path);
+        }
+      }
+      for (const add of aiMod.addedFiles || []) {
+        const idx = updatedFileList.findIndex((f) => f.path === add.path);
+        if (idx !== -1) {
+          updatedFileList[idx] = { ...updatedFileList[idx], content: add.content };
+          modifiedFiles.push(add.path);
+        } else {
+          updatedFileList.push(add);
+          addedFiles.push(add.path);
+        }
+      }
+
+      const qualityAudit = CodeQualityService.auditProject(updatedFileList);
+      const updatedProject = await ProjectRepository.update(projectId, {
+        files: updatedFileList,
+        updatedAt: new Date(),
+      });
+
+      return {
+        success: true,
+        userRequest: cleanReq,
+        aiProvider: aiMod.provider,
+        modifiedFiles,
+        addedFiles,
+        qualityScore: qualityAudit.score,
+        qualityGrade: qualityAudit.grade,
+        project: updatedProject,
+        message: `${aiMod.summary} (${aiMod.provider}) — Updated ${modifiedFiles.length} file(s), added ${addedFiles.length} file(s). Quality: ${qualityAudit.grade}.`,
+      };
+    }
+
+    // Fallback Scenario A: Add Admin Dashboard / Sales Report / Analytics
     if (reqLower.includes('sales report') || reqLower.includes('report') || reqLower.includes('analytics') || reqLower.includes('sales')) {
       // 1. Add Backend Report Controller
       const reportController = {

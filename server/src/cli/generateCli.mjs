@@ -11,6 +11,7 @@ import { ProjectRepository } from '../models/Project.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../../../server/.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../backend/.env') });
 
 // Keep stdout strictly reserved for our JSON result marker so service console.logs go to stderr
 console.log = (...args) => process.stderr.write(args.join(' ') + '\n');

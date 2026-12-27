@@ -1110,17 +1110,7 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
 
-  // Auto-authenticate demo administrator on first open so Catalog/Cart/Admin work immediately
-  useEffect(() => {
-    if (!user?.token) {
-      api.login({ email: 'admin@shop.com', password: 'password123' })
-        .then((res) => {
-          setUser(res);
-          localStorage.setItem('user', JSON.stringify(res));
-        })
-        .catch(() => {});
-    }
-  }, []);
+  // Restore saved session if present (users sign in or register via Sign In / Register button)
 
   useEffect(() => {
     localStorage.setItem('cart', JSON.stringify(cart));
@@ -1317,7 +1307,7 @@ export default function Navbar({ user, cartCount, onOpenCart, onOpenAuth, onLogo
               className="flex items-center space-x-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg shadow-md transition shadow-indigo-600/20"
             >
               <User className="w-4 h-4" />
-              <span>Sign In</span>
+              <span>Sign In / Register</span>
             </button>
           )}
         </nav>
@@ -2615,7 +2605,10 @@ NODE_ENV=development`
           { _id: 'prod-005', title: 'Ceramic Drip Coffee Dripper & Mug', price: 42.00, description: 'Artisan stoneware pour-over brewer with matching heat-retentive barista mug.', category: 'Home & Kitchen', image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800', countInStock: 30, rating: 4.6 },
           { _id: 'prod-006', title: 'Polarized UV Aviator Sunglasses', price: 55.00, description: 'Classic lightweight steel frame with polarized UV400 protective lenses.', category: 'Fashion', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800', countInStock: 50, rating: 4.5 }
         ],
-        orders: []
+        orders: [
+          { _id: 'ord-1041', user: 'usr-cust-002', totalPrice: 288.99, status: 'Shipped', isPaid: true, paymentMethod: 'Stripe / Card', orderItems: [{ title: 'Wireless Noise-Canceling Headphones', qty: 1, price: 199.99 }, { title: 'Minimalist Leather Backpack', qty: 1, price: 89.00 }] },
+          { _id: 'ord-1042', user: 'usr-cust-002', totalPrice: 129.50, status: 'Processing', isPaid: true, paymentMethod: 'Stripe / Card', orderItems: [{ title: 'Mechanical Ergonomic Keyboard', qty: 1, price: 129.50 }] }
+        ]
       }
     }
   };

@@ -2258,7 +2258,7 @@ export default function Navbar({ activeTab, setActiveTab, entities, user, onOpen
               className="px-3.5 py-1.5 rounded-xl ${palette.btnPrimary} text-xs font-bold flex items-center space-x-1 transition"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In</span>
+              <span>Sign In / Register</span>
             </button>
           )}
         </div>
@@ -2371,18 +2371,7 @@ export default function App() {
     }
   });
 
-  // Ensure demo session has a real JWT token automatically on first open so CRUD works with zero friction
-  useEffect(() => {
-    if (!localStorage.getItem('token')) {
-      api.login('admin@app.com', 'password123')
-        .then((res) => {
-          localStorage.setItem('token', res.token);
-          localStorage.setItem('user', JSON.stringify(res));
-          setUser(res);
-        })
-        .catch(() => {});
-    }
-  }, []);
+  // Session restores from localStorage; users can sign in or register via Sign In / Register modal
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -2569,7 +2558,7 @@ async function resolveDomainConfiguration(prompt, aiModel = 'Gemini') {
   if (p.includes('car rental') || p.includes('vehicle') || (p.includes('car') && (p.includes('rent') || p.includes('hire')))) {
     return DOMAIN_TEMPLATES.carRental;
   }
-  if (p.includes('hotel') || p.includes('room') || p.includes('resort') || (p.includes('reservation') && !/\bbooks?\b/.test(p))) {
+  if (/\b(hotel|room|resort)\b/.test(p) || (p.includes('reservation') && !/\bbooks?\b/.test(p))) {
     return DOMAIN_TEMPLATES.hotel;
   }
   if (p.includes('gym') || p.includes('fitness') || p.includes('workout') || p.includes('trainer') || p.includes('membership')) {
@@ -2647,27 +2636,35 @@ Analyze the prompt and generate a JSON object with:
 - sampleData: An object keyed by each entity name containing an array of 3 realistic sample records matching that entity's fields!
 - features: An array of 4 key functional features`;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-  const res = await fetch(url, {
-    method: 'POST',
-    signal: controller.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: systemInstruction }] }],
-      generationConfig: { responseMimeType: 'application/json' }
-    })
-  });
-  clearTimeout(timeoutId);
-
-  const data = await res.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) return null;
-  return JSON.parse(text);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
+    const res = await fetch(url, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: systemInstruction }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      })
+    });
+    clearTimeout(timeoutId);
+    if (res.status === 503 && attempt === 0) {
+      await new Promise((r) => setTimeout(r, 1200));
+      continue;
+    }
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) return null;
+    return JSON.parse(text);
+  }
+  return null;
 }
 
+let _genericOpenAiExhausted = false;
+
 async function callOpenAIForDomain(prompt, apiKey, model = 'gpt-4o') {
+  if (_genericOpenAiExhausted) return null;
   const url = 'https://api.openai.com/v1/chat/completions';
 
   const systemInstruction = `You are an expert full-stack software architect.
@@ -2704,6 +2701,10 @@ Analyze the prompt and generate a JSON object with:
     })
   });
   clearTimeout(timeoutId);
+  if (res.status === 429 || res.status === 401) {
+    _genericOpenAiExhausted = true;
+    return null;
+  }
 
   const data = await res.json();
   const text = data.choices?.[0]?.message?.content;

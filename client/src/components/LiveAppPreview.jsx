@@ -21,6 +21,7 @@ import {
   Camera,
   Columns
 } from 'lucide-react';
+import { compileLiveProjectToSrcDoc } from '../utils/previewRunner';
 
 export default function LiveAppPreview({ project }) {
   const [device, setDevice] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
@@ -30,6 +31,13 @@ export default function LiveAppPreview({ project }) {
   const [viewMode, setViewMode] = useState('app'); // 'app' | 'split' | 'screenshot'
 
   const title = project?.visualDesign?.detectedTitle || project?.title || 'Generated Application';
+
+  // Execute actual generated React / HTML+JS source files directly when supported (Lovable WYSIWYG Preview)
+  const compiledLive = useMemo(() => {
+    return compileLiveProjectToSrcDoc(project);
+  }, [project, reloadKey]);
+
+  const seedType = String(project?.seedStore?.domainType || '').toLowerCase();
   const domain = (
     (project?.visualDesign?.detectedTitle || '') + ' ' +
     (project?.visualDesign?.domain || '') + ' ' +
@@ -38,24 +46,31 @@ export default function LiveAppPreview({ project }) {
     (project?.prompt || '')
   ).toLowerCase();
 
-  // Detect domain accurately with priority order (avoid false positives like "stores records" -> e-commerce)
+  const hasCustomVisual = Boolean(project?.visualDesign?.layoutStructure?.kpiCards?.length);
+
+  // Detect domain accurately with priority order (prefer explicit seedStore.domainType and never hijack custom/EV/EdTech apps into NovaMarket)
   const isCinema = /\b(movie|movies|cinema|ticket|tickets|theater|theatre|showtime|showtimes|cinetix|imax|box office)\b/.test(domain);
   const isGym = /\b(gym|fitness|workout|trainer|bodybuilding)\b/.test(domain) && !isCinema;
-  const isCricket = /\b(cricket|match|player|wicket|tournament|ipl)\b/.test(domain) && !isCinema;
-  const isFood = /\b(food|restaurant|menu|dish|tastedash|pizza|burger|dining|delivery)\b/.test(domain) && !isCinema;
+  const isCricket = (seedType === 'cricket' || /\b(cricket|match|player|wicket|tournament|ipl)\b/.test(domain)) && !isCinema;
+  const isFood = (seedType === 'food_ordering' || seedType === 'food' || /\b(food ordering|restaurant|menu|dish|tastedash|pizza|burger|dining)\b/.test(domain)) && !isCinema;
   const isHospital = /\b(hospital|patient|doctor|clinic|healthcare|medical|appointment)\b/.test(domain) && !isCinema;
-  const isSchool = /\b(school|student|college|university|course|library|librarian|campus)\b/.test(domain) && !isCinema && !isHospital;
-  const isHotel = /\b(hotel|resort|room booking|real estate|property|car rental)\b/.test(domain) && !isCinema && !isHospital;
-  const isEcommerce = !isCinema && !isGym && !isCricket && !isFood && !isHospital && !isSchool && !isHotel &&
-    (/\b(e-commerce|ecommerce|online store|marketplace|novamarket|retail|shopping cart)\b/.test(domain) ||
-      (/\bproduct\b/.test(domain) && /\bcart\b/.test(domain)));
+  const isSchool = /\b(school|student|college|university|course|courses|academy|bootcamp|mentor|lms|library)\b/.test(domain) && !isCinema && !isHospital;
+  const isHotel = /\b(hotel|resort|room booking|real estate|property|car rental|ev charging|charging station|voltgrid)\b/.test(domain) && !isCinema && !isHospital;
+  const isEcommerce = !hasCustomVisual && (seedType === 'ecommerce' || (!isCinema && !isGym && !isCricket && !isFood && !isHospital && !isSchool && !isHotel &&
+    (/\b(e-commerce|ecommerce|online store|online shopping|novamarket|retail|shopping cart)\b/.test(domain) ||
+      (/\bproduct\b/.test(domain) && /\bcart\b/.test(domain)))));
 
-  // Extract entities from schema design if available
+  // Extract entities from schema design if available (excluding User auth collection)
   const entities = useMemo(() => {
-    return project?.schemaDesign?.collections || [
+    const raw = project?.schemaDesign?.collections || [
       { name: "Resource", fields: [{ name: "name", type: "String" }, { name: "status", type: "String" }] },
       { name: "Activity", fields: [{ name: "title", type: "String" }, { name: "date", type: "Date" }] }
     ];
+    const filtered = raw.filter((c) => {
+      const n = String(c?.name || '').toLowerCase();
+      return n && n !== 'user' && n !== 'users';
+    });
+    return filtered.length ? filtered : raw;
   }, [project]);
 
   // Generate interactive standalone HTML/CSS/JS document
@@ -1053,62 +1068,116 @@ export default function LiveAppPreview({ project }) {
         </div>
       `;
     } else {
-      // Custom Domain Dynamic Builder
+      // Dynamic Vision-Matched & Seeded Domain Preview (adapts light/dark, sidebar/top-nav, KPIs & real seed records)
+      const ds = project?.visualDesign?.designSystem || {};
+      const ls = project?.visualDesign?.layoutStructure || {};
+      const isLightUi = ds.theme === 'light' || isSchool || (!ds.theme && isHotel);
+      const useSidebar = Boolean(ls?.sidebar?.present) || isSchool || /\b(ev |charging|voltgrid|lms|academy|saas|portal|dashboard)\b/.test(domain);
+      const seedCols = project?.seedStore?.collections || {};
+      const firstEnt = entities[0] || { name: 'Item', fields: [{ name: 'title' }, { name: 'status' }] };
+      const firstKey = Object.keys(seedCols)[0] || '';
+      const rawRows = Array.isArray(seedCols[firstKey]) ? seedCols[firstKey] : [];
+      const kpiCards = Array.isArray(ls?.kpiCards) && ls.kpiCards.length
+        ? ls.kpiCards
+        : entities.slice(0, 4).map((e, idx) => {
+            const k = `${String(e.name || '').toLowerCase()}s`;
+            const count = Array.isArray(seedCols[k]) ? seedCols[k].length : (idx + 1) * 12;
+            return { title: `${e.name}s`, value: String(count), change: 'Operational' };
+          });
+      const sidebarItems = Array.isArray(ls?.sidebar?.items) && ls.sidebar.items.length
+        ? ls.sidebar.items.slice(0, 6)
+        : ['Overview', ...entities.slice(0, 4).map((e) => `${e.name}s`)];
+
+      const surfaceCls = isLightUi ? 'bg-white border border-slate-200 text-slate-900 shadow-sm' : 'bg-slate-900/90 border border-slate-800 text-white';
+      const subSurfaceCls = isLightUi ? 'bg-slate-50 border border-slate-200 text-slate-800' : 'bg-slate-950/70 border border-slate-800 text-slate-200';
+      const mutedCls = isLightUi ? 'text-slate-500' : 'text-slate-400';
+      const accentBg = isSchool ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : /\b(ev|charging|voltgrid)\b/.test(domain) ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white';
+
+      const cardsMarkup = rawRows.length > 0
+        ? rawRows.slice(0, 6).map((row) => {
+            const keys = Object.keys(row).filter((k) => !['_id', 'createdAt', 'updatedAt', 'createdBy'].includes(k));
+            const headKey = keys[0] || 'title';
+            return `
+              <div class="${subSurfaceCls} rounded-xl p-4 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="font-bold text-sm truncate">${String(row[headKey] ?? 'Record')}</div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500 shrink-0">${String(row.status || 'Active')}</span>
+                </div>
+                <div class="space-y-1 text-xs ${mutedCls}">
+                  ${keys.slice(1, 4).map((k) => `<div class="flex justify-between gap-2"><span class="capitalize opacity-75">${k}:</span><span class="font-semibold truncate">${String(row[k] ?? '—')}</span></div>`).join('')}
+                </div>
+                <div class="pt-2 flex justify-end">
+                  <button onclick="showToast('✓ Opened ${String(row[headKey] ?? 'Record').replace(/'/g, '')}')" class="px-3 py-1 rounded-lg text-[11px] font-bold ${accentBg}">Open</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : entities.slice(0, 4).map((e, i) => `
+            <div class="${subSurfaceCls} rounded-xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="font-bold text-sm">${e.name} Record #${i + 1}</div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500">Active</span>
+              </div>
+              <p class="text-xs ${mutedCls}">${e.description || `Configured ${e.name} entity workflow`}</p>
+              <div class="pt-2 flex justify-end">
+                <button onclick="openModal()" class="px-3 py-1 rounded-lg text-[11px] font-bold ${accentBg}">+ New ${e.name}</button>
+              </div>
+            </div>
+          `).join('');
+
       specificContent = `
-        <div class="rounded-2xl p-5 mb-6 bg-gradient-to-r ${isSchool ? 'from-blue-600 to-indigo-800' : isHotel ? 'from-sky-600 to-teal-800' : 'from-indigo-600 to-purple-800'} text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 class="text-xl font-black">${title}</h2>
-            <p class="text-xs text-white/80 mt-0.5">${project?.requirementsAnalysis?.overview || 'Interactive domain portal generated by CodeMind AI'}</p>
-          </div>
-          <button onclick="openModal()" class="px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-extrabold shadow shrink-0">+ Add ${entities[0]?.name || 'Record'}</button>
-        </div>
+        <div class="${isLightUi ? 'bg-slate-50 text-slate-900 -mx-4 sm:-mx-6 -my-6 p-4 sm:p-6 min-h-[580px]' : ''}">
+          <div class="flex flex-col ${useSidebar ? 'md:flex-row gap-6' : 'gap-6'}">
+            ${useSidebar ? `
+            <aside class="w-full md:w-56 shrink-0 bg-[#0F172A] text-white rounded-2xl p-4 flex flex-col justify-between space-y-4">
+              <div class="space-y-4">
+                <div class="font-extrabold text-sm tracking-tight flex items-center space-x-2">
+                  <span class="w-7 h-7 rounded-lg ${accentBg} inline-flex items-center justify-center text-xs font-black">${title.slice(0, 1).toUpperCase()}</span>
+                  <span class="truncate">${title.split('-')[0].trim()}</span>
+                </div>
+                <nav class="flex md:flex-col gap-1 overflow-x-auto">
+                  ${sidebarItems.map((item, idx) => `<button onclick="showToast('Switched view: ${String(item).replace(/'/g, '')}')" class="px-3 py-2 rounded-xl text-left text-xs font-bold whitespace-nowrap ${idx === 0 ? accentBg : 'text-slate-300 hover:bg-slate-800'}">${item}</button>`).join('')}
+                </nav>
+              </div>
+              <button onclick="openAuthPreviewModal('register')" class="w-full py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-800">Sign In / Register</button>
+            </aside>` : ''}
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          ${entities.slice(0, 4).map((e, idx) => `
-            <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-              <div class="text-xs text-slate-400 font-medium">${e.name} Records</div>
-              <div class="text-2xl font-bold text-white mt-1">${(idx + 1) * 18}</div>
-              <div class="text-[11px] text-emerald-400 mt-1 flex items-center">↑ Operational</div>
+            <div class="flex-1 space-y-5 min-w-0">
+              <div class="rounded-2xl p-5 bg-gradient-to-r ${isSchool ? 'from-indigo-600 to-violet-700' : isHotel ? 'from-sky-600 to-teal-700' : /\b(ev|charging|voltgrid)\b/.test(domain) ? 'from-emerald-600 to-cyan-700' : 'from-indigo-600 to-purple-800'} text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span class="text-[10px] uppercase tracking-wider font-bold bg-black/25 px-2 py-0.5 rounded-full">${project?.techStack?.frontend || 'React'} + ${project?.techStack?.backend || 'API'}</span>
+                  <h2 class="text-xl font-black mt-1.5">${title}</h2>
+                  <p class="text-xs text-white/85 mt-0.5 line-clamp-2">${project?.requirementsAnalysis?.overview || 'Interactive domain portal generated by CodeMind AI'}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button onclick="openModal()" class="px-3.5 py-2 rounded-xl bg-white text-slate-950 text-xs font-extrabold shadow">+ Add ${firstEnt.name}</button>
+                  <button onclick="openAuthPreviewModal('register')" class="px-3.5 py-2 rounded-xl bg-black/30 border border-white/25 text-white text-xs font-extrabold">Create Account</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                ${kpiCards.slice(0, 4).map((k) => `
+                  <div class="${surfaceCls} rounded-2xl p-4">
+                    <div class="text-[11px] font-semibold ${mutedCls}">${k.title || 'Metric'}</div>
+                    <div class="text-2xl font-black mt-1">${k.value ?? '0'}</div>
+                    <div class="text-[10px] text-emerald-500 font-bold mt-1">${k.change || 'Active'}</div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="${surfaceCls} rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b ${isLightUi ? 'border-slate-200' : 'border-slate-800'}">
+                  <div>
+                    <h3 class="text-sm font-extrabold">${firstEnt.name} Directory & Workspace</h3>
+                    <p class="text-[11px] ${mutedCls}">${entities.map((e) => e.name).join(' • ')}</p>
+                  </div>
+                  <span class="text-[11px] font-mono ${mutedCls}">${rawRows.length || entities.length} records</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="memberTableBody">
+                  ${cardsMarkup}
+                </div>
+              </div>
             </div>
-          `).join('')}
-        </div>
-
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 mb-6">
-          <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
-            <div>
-              <h3 class="text-sm font-bold text-white">${entities[0]?.name || 'Domain'} Management Console</h3>
-              <p class="text-[11px] text-slate-400">${entities.map(e => e.name).join(' • ')}</p>
-            </div>
-          </div>
-
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-300">
-              <thead class="text-slate-400 uppercase text-[10px] border-b border-slate-800 bg-slate-950/40">
-                <tr>
-                  <th class="py-3 px-4">${entities[0]?.name || 'Item'}</th>
-                  <th class="py-3 px-4">Category</th>
-                  <th class="py-3 px-4">Updated</th>
-                  <th class="py-3 px-4">Status</th>
-                  <th class="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/60">
-                <tr>
-                  <td class="py-3 px-4 font-semibold text-white">${entities[0]?.name || 'Record'} Alpha</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono text-[10px]">Featured</span></td>
-                  <td class="py-3 px-4 text-slate-400">Today</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">Active</span></td>
-                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record opened!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
-                </tr>
-                <tr>
-                  <td class="py-3 px-4 font-semibold text-white">${entities[1]?.name || entities[0]?.name || 'Record'} Beta</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono text-[10px]">Verified</span></td>
-                  <td class="py-3 px-4 text-slate-400">Today</td>
-                  <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-bold">Active</span></td>
-                  <td class="py-3 px-4 text-right"><button onclick="showToast('Record opened!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Inspect</button></td>
-                </tr>
-              </tbody>
-            </table>
           </div>
         </div>
       `;
@@ -1142,12 +1211,15 @@ export default function LiveAppPreview({ project }) {
               <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">LIVE UI PREVIEW</span>
             </div>
 
-            <div class="flex items-center space-x-3">
+            <div class="flex items-center space-x-2">
               <div class="relative hidden sm:block">
                 <input type="text" placeholder="Search ${isGym ? 'members, workouts...' : 'records...'}" class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 w-44">
               </div>
-              <button onclick="showToast('Signed in as Administrator')" class="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs text-white font-bold hover:bg-slate-700">
-                A
+              <button id="previewAuthBtn" onclick="openAuthPreviewModal('login')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-white font-bold hover:bg-slate-700">
+                Sign In
+              </button>
+              <button onclick="openAuthPreviewModal('register')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-[11px] text-white font-bold">
+                Create Account
               </button>
             </div>
           </div>
@@ -1192,7 +1264,55 @@ export default function LiveAppPreview({ project }) {
           </div>
         </div>
 
+        <!-- Interactive Sign In / Create Account Modal inside Preview -->
+        <div id="authPreviewModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 id="authPreviewTitle" class="font-bold text-white text-sm">Sign In</h3>
+              <button onclick="closeAuthPreviewModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 text-xs font-bold">
+              <button type="button" onclick="openAuthPreviewModal('login')" id="prevTabLogin" class="py-1.5 rounded-lg bg-indigo-600 text-white">Sign In</button>
+              <button type="button" onclick="openAuthPreviewModal('register')" id="prevTabRegister" class="py-1.5 rounded-lg text-slate-400">Create Account</button>
+            </div>
+            <div class="space-y-3 text-xs">
+              <div id="prevAuthNameBox" class="hidden">
+                <label class="block text-slate-300 mb-1 font-medium">Full Name</label>
+                <input id="prevAuthName" type="text" placeholder="e.g. Karthick M" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white">
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1 font-medium">Email</label>
+                <input id="prevAuthEmail" type="email" placeholder="you@example.com" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white">
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1 font-medium">Password</label>
+                <input id="prevAuthPass" type="password" placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white">
+              </div>
+            </div>
+            <button onclick="submitAuthPreview()" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs">Continue</button>
+          </div>
+        </div>
+
         <script>
+          let prevAuthMode = 'login';
+          function openAuthPreviewModal(mode) {
+            prevAuthMode = mode || 'login';
+            document.getElementById('authPreviewTitle').innerText = prevAuthMode === 'register' ? 'Create Account' : 'Sign In';
+            document.getElementById('prevAuthNameBox').classList.toggle('hidden', prevAuthMode !== 'register');
+            document.getElementById('prevTabLogin').className = 'py-1.5 rounded-lg ' + (prevAuthMode === 'login' ? 'bg-indigo-600 text-white' : 'text-slate-400');
+            document.getElementById('prevTabRegister').className = 'py-1.5 rounded-lg ' + (prevAuthMode === 'register' ? 'bg-indigo-600 text-white' : 'text-slate-400');
+            document.getElementById('authPreviewModal').classList.remove('hidden');
+          }
+          function closeAuthPreviewModal() {
+            document.getElementById('authPreviewModal').classList.add('hidden');
+          }
+          function submitAuthPreview() {
+            const name = document.getElementById('prevAuthName').value || document.getElementById('prevAuthEmail').value || 'Member';
+            const btn = document.getElementById('previewAuthBtn');
+            if (btn) btn.innerText = 'Hi, ' + name.split('@')[0];
+            closeAuthPreviewModal();
+            showToast(prevAuthMode === 'register' ? '✓ Account created & signed in as ' + name : '✓ Signed in as ' + name);
+          }
           function showToast(msg) {
             const t = document.getElementById('toast');
             const m = document.getElementById('toast-message');
@@ -1603,7 +1723,7 @@ export default function LiveAppPreview({ project }) {
       </body>
       </html>
     `;
-  }, [title, isEcommerce, isGym, isCricket, isFood, isHospital, entities]);
+  }, [project, title, domain, isEcommerce, isGym, isCricket, isFood, isHospital, isSchool, isHotel, entities]);
 
   return (
     <div className={`bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 ${isFullScreen ? 'fixed inset-4 z-50 overflow-y-auto bg-slate-950 border-indigo-500' : ''}`}>
@@ -1618,7 +1738,11 @@ export default function LiveAppPreview({ project }) {
               <h3 className="text-base sm:text-lg font-bold text-white flex items-center space-x-2">
                 <span>Interactive Live App Preview</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  Live Sandbox
+                  {compiledLive?.runtimeMode === 'react-live'
+                    ? 'Live Compiled React App'
+                    : compiledLive?.runtimeMode === 'html-live'
+                    ? 'Live HTML + JS App'
+                    : 'Live Vision Sandbox'}
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
@@ -1738,7 +1862,7 @@ export default function LiveAppPreview({ project }) {
             <div className="bg-slate-950 px-3 py-1 rounded-lg border border-slate-800 text-slate-400 text-[11px] font-mono flex items-center justify-between">
               <div className="flex items-center space-x-1.5 truncate">
                 <Shield className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="text-slate-200 truncate">http://localhost:5173/</span>
+                <span className="text-slate-200 truncate">http://localhost:3000/ • {project?.techStack?.frontend || 'React'}</span>
               </div>
               <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded font-bold shrink-0">
                 200 OK
@@ -1796,9 +1920,9 @@ export default function LiveAppPreview({ project }) {
                 </div>
                 <div className="flex-1 rounded-lg overflow-hidden border border-slate-800 bg-slate-950">
                   <iframe
-                    key={reloadKey}
+                    key={`${project?.projectId || 'p'}-${reloadKey}`}
                     title="CodeMind Live App Sandbox Comparison"
-                    srcDoc={previewHtml}
+                    srcDoc={compiledLive?.srcDoc || previewHtml}
                     sandbox="allow-scripts allow-modals allow-same-origin allow-forms"
                     className="w-full h-full bg-slate-950 border-0"
                   />
@@ -1816,9 +1940,9 @@ export default function LiveAppPreview({ project }) {
               }`}
             >
               <iframe
-                key={reloadKey}
+                key={`${project?.projectId || 'p'}-${reloadKey}`}
                 title="CodeMind Live App Sandbox"
-                srcDoc={previewHtml}
+                srcDoc={compiledLive?.srcDoc || previewHtml}
                 sandbox="allow-scripts allow-modals allow-same-origin allow-forms"
                 className="w-full h-full bg-slate-950 border-0"
               />

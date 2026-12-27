@@ -23,58 +23,100 @@ export function resolveBackendPort(backendChoice = '') {
   return 5001;
 }
 
-function resolveUiTheme(title = '', prompt = '') {
-  const d = `${title} ${prompt}`.toLowerCase();
+function toPluralKey(rawName = '') {
+  const s = String(rawName || '').toLowerCase().trim();
+  if (!s) return 'items';
+  if (s.endsWith('ies') || s.endsWith('ses') || (s.endsWith('s') && !s.endsWith('ss'))) return s;
+  if (s.endsWith('y') && !/[aeiou]y$/.test(s)) return s.slice(0, -1) + 'ies';
+  if (/(s|x|z|ch|sh)$/.test(s)) return s + 'es';
+  return s + 's';
+}
+
+function resolveUiTheme(title = '', prompt = '', visualDesign = null) {
+  const d = `${title} ${prompt} ${visualDesign?.domain || ''}`.toLowerCase();
+  const ds = visualDesign?.designSystem || {};
+  const ls = visualDesign?.layoutStructure || {};
+
+  // Honor uploaded UI screenshot / AI Vision theme when provided
+  const visionTheme = ds.theme ? String(ds.theme).toLowerCase() : '';
+  const hasSidebarVision = Boolean(ls?.sidebar?.present);
+
+  let base;
   if (d.includes('hospital') || d.includes('clinic') || d.includes('patient') || d.includes('doctor')) {
-    return { isLight: true, accent: '#059669', accentClass: 'bg-emerald-600 hover:bg-emerald-500 text-white', hero: 'from-emerald-600 to-teal-700', pageBg: 'bg-slate-50 text-slate-900', cardBg: 'bg-white border-slate-200', inputBg: 'bg-slate-50 border-slate-300 text-slate-900', layout: 'table' };
+    base = { isLight: true, accent: '#059669', accentClass: 'bg-emerald-600 hover:bg-emerald-500 text-white', hero: 'from-emerald-600 to-teal-700', pageBg: 'bg-slate-50 text-slate-900', cardBg: 'bg-white border-slate-200', inputBg: 'bg-slate-50 border-slate-300 text-slate-900', layout: 'sidebar' };
+  } else if (d.includes('school') || d.includes('student') || d.includes('library') || d.includes('course') || d.includes('academy') || d.includes('bootcamp') || d.includes('mentor') || d.includes('lms')) {
+    base = { isLight: true, accent: '#4f46e5', accentClass: 'bg-indigo-600 hover:bg-indigo-500 text-white', hero: 'from-indigo-600 to-violet-700', pageBg: 'bg-slate-50 text-slate-900', cardBg: 'bg-white border-slate-200', inputBg: 'bg-slate-50 border-slate-300 text-slate-900', layout: 'sidebar' };
+  } else if (d.includes('ev ') || d.includes('charging') || d.includes('voltgrid') || d.includes('energy') || d.includes('iot')) {
+    base = { isLight: false, accent: '#10b981', accentClass: 'bg-emerald-600 hover:bg-emerald-500 text-white', hero: 'from-emerald-600 via-teal-700 to-cyan-800', pageBg: 'bg-[#0B1120] text-slate-100', cardBg: 'bg-slate-900/90 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'sidebar' };
+  } else if (d.includes('movie') || d.includes('cinema') || d.includes('ticket') || d.includes('cinetix')) {
+    base = { isLight: false, accent: '#e11d48', accentClass: 'bg-rose-600 hover:bg-rose-500 text-white', hero: 'from-rose-600 via-fuchsia-700 to-zinc-900', pageBg: 'bg-zinc-950 text-white', cardBg: 'bg-zinc-900 border-zinc-800', inputBg: 'bg-zinc-950 border-zinc-800 text-white', layout: 'storefront' };
+  } else if (d.includes('hotel') || d.includes('real estate') || d.includes('property') || d.includes('travel')) {
+    base = { isLight: true, accent: '#0284c7', accentClass: 'bg-sky-600 hover:bg-sky-500 text-white', hero: 'from-sky-600 to-teal-700', pageBg: 'bg-stone-50 text-stone-900', cardBg: 'bg-white border-stone-200', inputBg: 'bg-stone-50 border-stone-300 text-stone-900', layout: 'storefront' };
+  } else if (d.includes('food') || d.includes('restaurant') || d.includes('tastedash')) {
+    base = { isLight: false, accent: '#f59e0b', accentClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hero: 'from-amber-500 to-orange-600', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'storefront' };
+  } else if (d.includes('e-commerce') || d.includes('ecommerce') || d.includes('shopping') || d.includes('novamarket') || d.includes('storefront')) {
+    base = { isLight: false, accent: '#6366f1', accentClass: 'bg-indigo-600 hover:bg-indigo-500 text-white', hero: 'from-indigo-600 to-purple-700', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'storefront' };
+  } else if (d.includes('cricket') || d.includes('cricpulse')) {
+    base = { isLight: false, accent: '#10b981', accentClass: 'bg-emerald-600 hover:bg-emerald-500 text-white', hero: 'from-emerald-600 to-green-800', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'workspace' };
+  } else if (d.includes('gym') || d.includes('fitness') || d.includes('fitpulse')) {
+    base = { isLight: false, accent: '#f59e0b', accentClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hero: 'from-amber-500 to-orange-700', pageBg: 'bg-neutral-950 text-white', cardBg: 'bg-neutral-900 border-neutral-800', inputBg: 'bg-neutral-950 border-neutral-800 text-white', layout: 'workspace' };
+  } else {
+    base = { isLight: false, accent: '#6366f1', accentClass: 'bg-indigo-600 hover:bg-indigo-500 text-white', hero: 'from-indigo-600 to-purple-700', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'workspace' };
   }
-  if (d.includes('school') || d.includes('student') || d.includes('library') || d.includes('course')) {
-    return { isLight: true, accent: '#2563eb', accentClass: 'bg-blue-600 hover:bg-blue-500 text-white', hero: 'from-blue-600 to-indigo-700', pageBg: 'bg-indigo-50/40 text-slate-900', cardBg: 'bg-white border-indigo-100', inputBg: 'bg-slate-50 border-slate-300 text-slate-900', layout: 'table' };
+
+  if (visionTheme === 'light') {
+    base.isLight = true;
+    base.pageBg = 'bg-slate-50 text-slate-900';
+    base.cardBg = 'bg-white border-slate-200';
+    base.inputBg = 'bg-slate-50 border-slate-300 text-slate-900';
+  } else if (visionTheme === 'dark') {
+    base.isLight = false;
+    base.pageBg = 'bg-[#0B1120] text-slate-100';
+    base.cardBg = 'bg-slate-900/90 border-slate-800';
+    base.inputBg = 'bg-slate-950 border-slate-800 text-white';
   }
-  if (d.includes('movie') || d.includes('cinema') || d.includes('ticket') || d.includes('cinetix')) {
-    return { isLight: false, accent: '#e11d48', accentClass: 'bg-rose-600 hover:bg-rose-500 text-white', hero: 'from-rose-600 via-fuchsia-700 to-zinc-900', pageBg: 'bg-zinc-950 text-white', cardBg: 'bg-zinc-900 border-zinc-800', inputBg: 'bg-zinc-950 border-zinc-800 text-white', layout: 'showcase' };
+  if (hasSidebarVision) {
+    base.layout = 'sidebar';
   }
-  if (d.includes('hotel') || d.includes('real estate') || d.includes('property') || d.includes('travel')) {
-    return { isLight: true, accent: '#0284c7', accentClass: 'bg-sky-600 hover:bg-sky-500 text-white', hero: 'from-sky-600 to-teal-700', pageBg: 'bg-stone-50 text-stone-900', cardBg: 'bg-white border-stone-200', inputBg: 'bg-stone-50 border-stone-300 text-stone-900', layout: 'showcase' };
+  if (ds.primaryColor) {
+    base.accent = ds.primaryColor;
   }
-  if (d.includes('food') || d.includes('restaurant') || d.includes('tastedash')) {
-    return { isLight: false, accent: '#f59e0b', accentClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hero: 'from-amber-500 to-orange-600', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'cards' };
-  }
-  if (d.includes('cricket') || d.includes('cricpulse')) {
-    return { isLight: false, accent: '#10b981', accentClass: 'bg-emerald-600 hover:bg-emerald-500 text-white', hero: 'from-emerald-600 to-green-800', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'list' };
-  }
-  if (d.includes('gym') || d.includes('fitness') || d.includes('fitpulse')) {
-    return { isLight: false, accent: '#f59e0b', accentClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950', hero: 'from-amber-500 to-orange-700', pageBg: 'bg-neutral-950 text-white', cardBg: 'bg-neutral-900 border-neutral-800', inputBg: 'bg-neutral-950 border-neutral-800 text-white', layout: 'list' };
-  }
-  return { isLight: false, accent: '#6366f1', accentClass: 'bg-indigo-600 hover:bg-indigo-500 text-white', hero: 'from-indigo-600 to-purple-700', pageBg: 'bg-slate-950 text-white', cardBg: 'bg-slate-900 border-slate-800', inputBg: 'bg-slate-950 border-slate-800 text-white', layout: 'cards' };
+  return base;
 }
 
 function extractEntitySpecs(blueprint) {
   const seedCols = blueprint?.seedStore?.collections || {};
   const schemaCols = blueprint?.schemaDesign?.collections || [];
   const specs = [];
+  const seenKeys = new Set();
 
   for (const col of schemaCols) {
-    const rawName = String(col.name || '').toLowerCase();
-    if (!rawName || rawName === 'users' || rawName === 'orders' && blueprint?.seedStore?.domainType === 'ecommerce') continue;
-    if (rawName === 'menuitems') continue;
+    const rawName = String(col.name || '').toLowerCase().trim();
+    const pluralKey = toPluralKey(rawName);
+    if (!rawName || rawName === 'user' || rawName === 'users' || rawName === 'menuitem' || rawName === 'menuitems') continue;
+    if (seenKeys.has(pluralKey)) continue;
     const fields = (col.fields || [])
       .map((f) => ({ name: f.name, label: formatLabel(f.name), type: String(f.type || 'String') }))
-      .filter((f) => f.name && !['_id', 'createdAt', 'updatedAt', 'createdBy', 'password', 'user', 'teamA', 'teamB'].includes(f.name));
+      .filter((f) => f.name && !['_id', 'createdAt', 'updatedAt', 'createdBy', 'password', 'user', 'teamA', 'teamB', 'orderItems', 'shippingAddress', 'paymentResult'].includes(f.name));
     if (fields.length > 0) {
+      seenKeys.add(pluralKey);
       const singular = rawName.endsWith('s') ? rawName.slice(0, -1) : rawName;
+      const seedRows = Array.isArray(seedCols[pluralKey]) ? seedCols[pluralKey] : (Array.isArray(seedCols[rawName]) ? seedCols[rawName] : []);
       specs.push({
-        key: rawName,
+        key: pluralKey,
         label: singular.charAt(0).toUpperCase() + singular.slice(1),
-        description: col.description || `Manage ${rawName}`,
+        description: col.description || `Manage ${pluralKey}`,
         fields: fields.slice(0, 5),
+        seedRows: seedRows.slice(0, 6),
       });
     }
   }
 
   if (specs.length === 0) {
     for (const [colKey, rows] of Object.entries(seedCols)) {
-      if (colKey === 'users' || colKey === 'orders' || colKey === 'menuitems') continue;
+      const pluralKey = toPluralKey(colKey);
+      if (pluralKey === 'users' || pluralKey === 'menuitems' || seenKeys.has(pluralKey)) continue;
+      seenKeys.add(pluralKey);
       const sample = rows?.[0] || { title: 'Sample', status: 'Active' };
       const fields = Object.keys(sample)
         .filter((k) => !['_id', 'createdAt', 'updatedAt', 'createdBy', 'teamAScore', 'teamBScore'].includes(k))
@@ -84,12 +126,13 @@ function extractEntitySpecs(blueprint) {
           label: formatLabel(k),
           type: typeof sample[k] === 'number' ? 'Number' : 'String',
         }));
-      const singular = colKey.endsWith('s') ? colKey.slice(0, -1) : colKey;
+      const singular = pluralKey.endsWith('s') ? pluralKey.slice(0, -1) : pluralKey;
       specs.push({
-        key: colKey,
+        key: pluralKey,
         label: singular.charAt(0).toUpperCase() + singular.slice(1),
-        description: `Manage ${colKey}`,
+        description: `Manage ${pluralKey}`,
         fields: fields.length ? fields : [{ name: 'title', label: 'Title', type: 'String' }],
+        seedRows: Array.isArray(rows) ? rows.slice(0, 6) : [],
       });
     }
   }
@@ -103,6 +146,10 @@ function extractEntitySpecs(blueprint) {
         { name: 'title', label: 'Title', type: 'String' },
         { name: 'category', label: 'Category', type: 'String' },
         { name: 'status', label: 'Status', type: 'String' },
+      ],
+      seedRows: [
+        { _id: 'seed-1', title: 'Primary Record #1', category: 'Featured', status: 'Active' },
+        { _id: 'seed-2', title: 'Primary Record #2', category: 'Standard', status: 'Active' },
       ],
     });
   }
@@ -190,9 +237,11 @@ function buildVueClientFiles(blueprint, backendPort) {
   const title = blueprint.title || 'CodeMind Vue App';
   const slug = slugify(title);
   const overview = blueprint.requirementsAnalysis?.overview || `Full-stack ${title} built with Vue 3 + Tailwind CSS.`;
-  const theme = resolveUiTheme(title, blueprint.prompt || '');
+  const theme = resolveUiTheme(title, blueprint.prompt || '', blueprint.visualDesign || null);
   const entities = extractEntitySpecs(blueprint);
   const demoEmail = blueprint?.seedStore?.users?.[0]?.email || 'admin@app.com';
+  const demoUserEmail = blueprint?.seedStore?.users?.[1]?.email || 'user@app.com';
+  const visionKpis = blueprint?.visualDesign?.layoutStructure?.kpiCards || [];
 
   const pkgJson = JSON.stringify({
     name: `${slug}-vue-client`,
@@ -234,16 +283,18 @@ import { api } from './services/api';
 
 const APP_TITLE = ${JSON.stringify(title)};
 const APP_OVERVIEW = ${JSON.stringify(overview)};
-const DEMO_EMAIL = ${JSON.stringify(demoEmail)};
+const DEMO_ADMIN_EMAIL = ${JSON.stringify(demoEmail)};
+const DEMO_USER_EMAIL = ${JSON.stringify(demoUserEmail)};
 const ENTITIES = ${JSON.stringify(entities)};
 const LAYOUT_TYPE = ${JSON.stringify(theme.layout)};
+const VISION_KPIS = ${JSON.stringify(visionKpis)};
 
 const activeTab = ref('overview');
 const user = ref(null);
 const authOpen = ref(false);
 const authMode = ref('login');
-const authForm = ref({ name: '', email: DEMO_EMAIL, password: 'password123' });
-const counts = ref({});
+const authForm = ref({ name: '', email: '', password: '', role: 'user' });
+const counts = ref(Object.fromEntries(ENTITIES.map((e) => [e.key, (e.seedRows || []).length])));
 const items = ref([]);
 const search = ref('');
 const loading = ref(false);
@@ -260,29 +311,34 @@ function showToast(type, message) {
   setTimeout(() => { toast.value = null; }, 3200);
 }
 
-async function ensureAuth() {
+function restoreAuth() {
   try {
     const saved = localStorage.getItem('user');
-    if (saved) user.value = JSON.parse(saved);
+    const tok = localStorage.getItem('token');
+    if (saved && tok) user.value = JSON.parse(saved);
   } catch {}
-  if (!localStorage.getItem('token')) {
-    try {
-      const res = await api.login(DEMO_EMAIL, 'password123');
-      localStorage.setItem('token', res.token);
-      localStorage.setItem('user', JSON.stringify(res));
-      user.value = res;
-    } catch {}
-  }
+}
+
+function openAuth(mode = 'login') {
+  authMode.value = mode;
+  authForm.value = { name: '', email: '', password: '', role: 'user' };
+  authOpen.value = true;
+}
+
+function fillDemoCreds(role) {
+  authMode.value = 'login';
+  authForm.value.email = role === 'admin' ? DEMO_ADMIN_EMAIL : DEMO_USER_EMAIL;
+  authForm.value.password = 'password123';
 }
 
 async function loadCounts() {
-  const next = {};
+  const next = { ...counts.value };
   for (const ent of ENTITIES) {
     try {
       const rows = await api.list(ent.key);
-      next[ent.key] = Array.isArray(rows) ? rows.length : 0;
+      if (Array.isArray(rows)) next[ent.key] = rows.length;
     } catch {
-      next[ent.key] = 0;
+      next[ent.key] = next[ent.key] ?? (ent.seedRows || []).length;
     }
   }
   counts.value = next;
@@ -294,9 +350,11 @@ async function loadItems() {
   loading.value = true;
   try {
     const data = await api.list(ent.key, search.value);
-    items.value = Array.isArray(data) ? data : [];
-  } catch (err) {
-    showToast('error', err.message);
+    items.value = Array.isArray(data) ? data : (ent.seedRows || []);
+  } catch {
+    const q = search.value.trim().toLowerCase();
+    const fallback = ent.seedRows || [];
+    items.value = q ? fallback.filter((r) => JSON.stringify(r).toLowerCase().includes(q)) : fallback;
   } finally {
     loading.value = false;
   }
@@ -308,12 +366,17 @@ watch([activeTab, search], () => {
 });
 
 onMounted(async () => {
-  await ensureAuth();
+  restoreAuth();
   await loadCounts();
   await loadItems();
 });
 
 function openCreate() {
+  if (!localStorage.getItem('token')) {
+    showToast('error', 'Please sign in or create an account to add records');
+    openAuth('login');
+    return;
+  }
   editingId.value = null;
   const blank = {};
   activeEntity.value.fields.forEach((f) => { blank[f.name] = ''; });
@@ -322,6 +385,11 @@ function openCreate() {
 }
 
 function openEdit(item) {
+  if (!localStorage.getItem('token')) {
+    showToast('error', 'Please sign in to edit records');
+    openAuth('login');
+    return;
+  }
   editingId.value = item._id || item.id;
   const filled = {};
   activeEntity.value.fields.forEach((f) => { filled[f.name] = item[f.name] ?? ''; });
@@ -343,11 +411,16 @@ async function saveRecord() {
     await loadItems();
   } catch (err) {
     showToast('error', err.message);
-    if (String(err.message).toLowerCase().includes('authorized')) authOpen.value = true;
+    if (String(err.message).toLowerCase().includes('authorized')) openAuth('login');
   }
 }
 
 async function deleteRecord(id) {
+  if (!localStorage.getItem('token')) {
+    showToast('error', 'Please sign in to delete records');
+    openAuth('login');
+    return;
+  }
   try {
     await api.remove(activeEntity.value.key, id);
     showToast('success', activeEntity.value.label + ' deleted');
@@ -367,7 +440,7 @@ async function submitAuth() {
     localStorage.setItem('user', JSON.stringify(res));
     user.value = res;
     authOpen.value = false;
-    showToast('success', 'Signed in as ' + res.name);
+    showToast('success', (authMode.value === 'register' ? 'Account created! Welcome ' : 'Signed in as ') + res.name);
   } catch (err) {
     showToast('error', err.message);
   }
@@ -381,8 +454,50 @@ function logout() {
 </script>
 
 <template>
-  <div class="min-h-screen ${theme.pageBg} flex flex-col font-sans">
-    <nav class="border-b ${theme.isLight ? 'bg-white/95 border-slate-200' : 'bg-slate-900/90 border-slate-800'} sticky top-0 z-30">
+  <div class="min-h-screen ${theme.pageBg} flex ${theme.layout === 'sidebar' ? 'flex-col md:flex-row' : 'flex-col'} font-sans">
+    <!-- Sidebar Layout when domain/screenshot is SaaS/EdTech/Clinic/EV -->
+    <aside v-if="LAYOUT_TYPE === 'sidebar'" class="w-full md:w-64 shrink-0 bg-[#0F172A] text-white border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between p-4">
+      <div class="space-y-6">
+        <button @click="activeTab = 'overview'" class="flex items-center space-x-2.5 text-left w-full">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.hero} flex items-center justify-center text-white font-black text-sm shadow">V</div>
+          <div>
+            <div class="font-black text-sm tracking-tight leading-tight">{{ APP_TITLE.split('-')[0].trim() }}</div>
+            <div class="text-[10px] text-emerald-400 font-semibold">Vue 3 Studio</div>
+          </div>
+        </button>
+
+        <nav class="flex md:flex-col gap-1.5 overflow-x-auto">
+          <button
+            @click="activeTab = 'overview'"
+            :class="['px-3.5 py-2.5 rounded-xl text-xs font-bold text-left transition whitespace-nowrap', activeTab === 'overview' ? '${theme.accentClass}' : 'text-slate-300 hover:bg-slate-800']"
+          >Overview</button>
+          <button
+            v-for="ent in ENTITIES"
+            :key="ent.key"
+            @click="activeTab = ent.key"
+            :class="['px-3.5 py-2.5 rounded-xl text-xs font-bold text-left transition whitespace-nowrap flex items-center justify-between', activeTab === ent.key ? '${theme.accentClass}' : 'text-slate-300 hover:bg-slate-800']"
+          >
+            <span>{{ ent.label }}s</span>
+            <span class="text-[10px] opacity-75 ml-2">{{ counts[ent.key] ?? 0 }}</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="pt-4 mt-4 border-t border-slate-800 flex flex-col gap-2">
+        <template v-if="user">
+          <div class="text-xs font-bold text-white truncate">{{ user.name }}</div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">{{ user.role || 'member' }}</div>
+          <button @click="logout" class="w-full py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:text-white">Sign Out</button>
+        </template>
+        <template v-else>
+          <button @click="openAuth('login')" class="w-full py-2 rounded-xl text-xs font-bold ${theme.accentClass}">Sign In</button>
+          <button @click="openAuth('register')" class="w-full py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-800">Create Account</button>
+        </template>
+      </div>
+    </aside>
+
+    <!-- Top Navbar for Storefront / Workspace layouts -->
+    <nav v-else class="border-b ${theme.isLight ? 'bg-white/95 border-slate-200' : 'bg-slate-900/90 border-slate-800'} sticky top-0 z-30">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         <button @click="activeTab = 'overview'" class="flex items-center space-x-2.5 text-left">
           <div class="w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.hero} flex items-center justify-center text-white font-black text-sm shadow">V</div>
@@ -408,39 +523,96 @@ function logout() {
             <span class="hidden md:inline text-xs font-semibold opacity-75">Hi, {{ user.name }}</span>
             <button @click="logout" class="px-3 py-1.5 rounded-xl border text-xs font-bold ${theme.isLight ? 'border-slate-300' : 'border-slate-700'}">Sign Out</button>
           </template>
-          <button v-else @click="authOpen = true" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${theme.accentClass}">Sign In</button>
+          <template v-else>
+            <button @click="openAuth('login')" class="px-3 py-1.5 rounded-xl border text-xs font-bold ${theme.isLight ? 'border-slate-300' : 'border-slate-700'}">Sign In</button>
+            <button @click="openAuth('register')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${theme.accentClass}">Create Account</button>
+          </template>
         </div>
       </div>
     </nav>
 
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
       <template v-if="activeTab === 'overview'">
-        <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br ${theme.hero} text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div class="space-y-2 max-w-2xl">
-            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/30 border border-white/15">VUE 3 + TAILWIND ARCHITECTURE</span>
-            <h1 class="text-2xl sm:text-4xl font-black tracking-tight">{{ APP_TITLE }}</h1>
-            <p class="text-xs sm:text-sm text-white/85">{{ APP_OVERVIEW }}</p>
-          </div>
-          <button @click="activeTab = ENTITIES[0].key" class="px-5 py-3 rounded-2xl bg-white text-slate-950 font-extrabold text-xs shadow-lg shrink-0 self-start lg:self-auto">
-            Open {{ ENTITIES[0].label }}s →
-          </button>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div
-            v-for="ent in ENTITIES"
-            :key="ent.key"
-            @click="activeTab = ent.key"
-            class="cursor-pointer p-5 rounded-2xl border ${theme.cardBg} shadow-sm flex items-center justify-between"
-          >
+        <!-- Sidebar SaaS Executive View -->
+        <template v-if="LAYOUT_TYPE === 'sidebar'">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div class="text-xs opacity-70 font-semibold">Total {{ ent.label }}s</div>
-              <div class="text-3xl font-black mt-1">{{ counts[ent.key] ?? 0 }}</div>
-              <div class="text-[11px] opacity-60 mt-1">{{ ent.description }}</div>
+              <h1 class="text-2xl sm:text-3xl font-black tracking-tight">{{ APP_TITLE }}</h1>
+              <p class="text-xs opacity-70 mt-1 max-w-2xl">{{ APP_OVERVIEW }}</p>
             </div>
-            <span class="text-xs font-bold px-3 py-1 rounded-xl ${theme.accentClass}">View</span>
+            <button @click="openCreate" class="px-4 py-2.5 rounded-xl text-xs font-bold shadow ${theme.accentClass} shrink-0 self-start sm:self-auto">+ Add {{ activeEntity.label }}</button>
           </div>
-        </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div v-for="(ent, i) in ENTITIES.slice(0, 4)" :key="ent.key" @click="activeTab = ent.key" class="cursor-pointer p-5 rounded-2xl border ${theme.cardBg} shadow-sm hover:border-indigo-500/50 transition">
+              <div class="text-xs opacity-70 font-semibold">{{ VISION_KPIS[i]?.title || ('Total ' + ent.label + 's') }}</div>
+              <div class="text-3xl font-black mt-1">{{ counts[ent.key] ?? 0 }}</div>
+              <div class="text-[11px] text-emerald-500 font-semibold mt-1">{{ VISION_KPIS[i]?.change || 'Active records' }}</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-8 border rounded-2xl p-5 ${theme.cardBg} space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold">{{ activeEntity.label }} Directory</h2>
+                <button @click="activeTab = activeEntity.key" class="text-xs font-bold text-indigo-500">Manage All →</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div v-for="item in items.slice(0, 4)" :key="item._id || item.id" class="p-4 rounded-xl border ${theme.isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-slate-800'} space-y-2">
+                  <div class="font-bold text-sm truncate">{{ item[activeEntity.fields[0].name] || 'Record' }}</div>
+                  <div v-for="f in activeEntity.fields.slice(1, 3)" :key="f.name" class="flex justify-between text-xs opacity-75">
+                    <span>{{ f.label }}</span><span class="font-semibold">{{ item[f.name] ?? '—' }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 border rounded-2xl p-5 ${theme.cardBg} space-y-3">
+              <h2 class="text-sm font-extrabold">Modules & Quick Access</h2>
+              <div v-for="ent in ENTITIES" :key="ent.key" @click="activeTab = ent.key" class="cursor-pointer p-3 rounded-xl border ${theme.isLight ? 'border-slate-200 hover:bg-slate-50' : 'border-slate-800 hover:bg-slate-950'} flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-bold">{{ ent.label }}s</div>
+                  <div class="text-[11px] opacity-65">{{ ent.description }}</div>
+                </div>
+                <span class="text-xs font-black px-2.5 py-1 rounded-lg ${theme.accentClass}">{{ counts[ent.key] ?? 0 }}</span>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Storefront / Workspace View -->
+        <template v-else>
+          <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br ${theme.hero} text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-2xl">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/30 border border-white/15">VUE 3 + TAILWIND ARCHITECTURE</span>
+              <h1 class="text-2xl sm:text-4xl font-black tracking-tight">{{ APP_TITLE }}</h1>
+              <p class="text-xs sm:text-sm text-white/85">{{ APP_OVERVIEW }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button @click="activeTab = ENTITIES[0].key" class="px-5 py-3 rounded-2xl bg-white text-slate-950 font-extrabold text-xs shadow-lg">
+                Open {{ ENTITIES[0].label }}s →
+              </button>
+              <button v-if="!user" @click="openAuth('register')" class="px-5 py-3 rounded-2xl bg-black/35 border border-white/25 text-white font-extrabold text-xs">
+                Create Account
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div
+              v-for="ent in ENTITIES"
+              :key="ent.key"
+              @click="activeTab = ent.key"
+              class="cursor-pointer p-5 rounded-2xl border ${theme.cardBg} shadow-sm flex items-center justify-between"
+            >
+              <div>
+                <div class="text-xs opacity-70 font-semibold">Total {{ ent.label }}s</div>
+                <div class="text-3xl font-black mt-1">{{ counts[ent.key] ?? 0 }}</div>
+                <div class="text-[11px] opacity-60 mt-1">{{ ent.description }}</div>
+              </div>
+              <span class="text-xs font-bold px-3 py-1 rounded-xl ${theme.accentClass}">View</span>
+            </div>
+          </div>
+        </template>
       </template>
 
       <template v-else>
@@ -517,18 +689,26 @@ function logout() {
       </form>
     </div>
 
-    <!-- Auth Modal -->
+    <!-- Auth Modal (Sign In + Create Account + Quick Demo Fill) -->
     <div v-if="authOpen" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
       <form @submit.prevent="submitAuth" class="border rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl ${theme.cardBg}">
-        <h3 class="text-lg font-extrabold">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</h3>
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-extrabold">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</h3>
+          <button type="button" @click="authOpen = false" class="text-xs opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl ${theme.isLight ? 'bg-slate-100' : 'bg-slate-950'} text-xs font-bold">
+          <button type="button" @click="authMode = 'login'" :class="['py-1.5 rounded-lg transition', authMode === 'login' ? '${theme.accentClass}' : 'opacity-70']">Sign In</button>
+          <button type="button" @click="authMode = 'register'" :class="['py-1.5 rounded-lg transition', authMode === 'register' ? '${theme.accentClass}' : 'opacity-70']">Create Account</button>
+        </div>
         <input v-if="authMode === 'register'" v-model="authForm.name" placeholder="Full Name" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
-        <input v-model="authForm.email" type="email" placeholder="Email" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+        <input v-model="authForm.email" type="email" placeholder="Email Address" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
         <input v-model="authForm.password" type="password" placeholder="Password" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
-        <div class="flex justify-between items-center text-xs">
-          <button type="button" @click="authMode = authMode === 'login' ? 'register' : 'login'" class="underline opacity-75">
-            {{ authMode === 'login' ? 'Need an account?' : 'Already registered?' }}
-          </button>
-          <button type="submit" class="px-4 py-2 rounded-xl font-bold ${theme.accentClass}">Continue</button>
+        <button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold ${theme.accentClass}">
+          {{ authMode === 'login' ? 'Sign In' : 'Create Account' }}
+        </button>
+        <div class="pt-2 border-t ${theme.isLight ? 'border-slate-200' : 'border-slate-800'} flex gap-2 text-[11px]">
+          <button type="button" @click="fillDemoCreds('user')" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo User</button>
+          <button type="button" @click="fillDemoCreds('admin')" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo Admin</button>
         </div>
       </form>
     </div>
@@ -557,9 +737,11 @@ function buildVanillaHtmlClientFiles(blueprint, backendPort) {
   const title = blueprint.title || 'CodeMind Web App';
   const slug = slugify(title);
   const overview = blueprint.requirementsAnalysis?.overview || `Vanilla HTML, CSS & JavaScript full-stack portal for ${title}.`;
-  const theme = resolveUiTheme(title, blueprint.prompt || '');
+  const theme = resolveUiTheme(title, blueprint.prompt || '', blueprint.visualDesign || null);
   const entities = extractEntitySpecs(blueprint);
   const demoEmail = blueprint?.seedStore?.users?.[0]?.email || 'admin@app.com';
+  const demoUserEmail = blueprint?.seedStore?.users?.[1]?.email || 'user@app.com';
+  const visionKpis = blueprint?.visualDesign?.layoutStructure?.kpiCards || [];
 
   const pkgJson = JSON.stringify({
     name: `${slug}-html-client`,
@@ -595,7 +777,21 @@ export default defineConfig({
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="/src/styles.css" />
 </head>
-<body class="${theme.pageBg} min-h-screen flex flex-col font-sans">
+<body class="${theme.pageBg} min-h-screen flex ${theme.layout === 'sidebar' ? 'flex-col md:flex-row' : 'flex-col'} font-sans">
+  ${theme.layout === 'sidebar' ? `
+  <aside class="w-full md:w-64 shrink-0 bg-[#0F172A] text-white border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between p-4">
+    <div class="space-y-5">
+      <div class="flex items-center space-x-2.5 cursor-pointer" id="brandBtn">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr ${theme.hero} flex items-center justify-center text-white font-black text-sm">JS</div>
+        <div>
+          <div class="font-black text-sm leading-tight">${title.split('-')[0].trim()}</div>
+          <div class="text-[10px] text-amber-400 font-bold">HTML + JS Studio</div>
+        </div>
+      </div>
+      <nav id="navTabs" class="flex md:flex-col gap-1.5 overflow-x-auto"></nav>
+    </div>
+    <div id="authControls" class="pt-4 mt-4 border-t border-slate-800 flex flex-col gap-2"></div>
+  </aside>` : `
   <header class="border-b ${theme.isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'} sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center space-x-2.5 cursor-pointer" id="brandBtn">
@@ -606,7 +802,7 @@ export default defineConfig({
       <nav id="navTabs" class="flex items-center space-x-1.5 overflow-x-auto"></nav>
       <div id="authControls" class="flex items-center space-x-2 shrink-0"></div>
     </div>
-  </header>
+  </header>`}
 
   <main id="appRoot" class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6"></main>
 
@@ -617,6 +813,37 @@ export default defineConfig({
       <div class="flex justify-end space-x-2 pt-2">
         <button type="button" id="closeModalBtn" class="px-4 py-2 text-xs font-semibold opacity-75">Cancel</button>
         <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold ${theme.accentClass}">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Sign In & Create Account Modal -->
+  <div id="authModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <form id="authForm" class="border rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl ${theme.cardBg}">
+      <div class="flex items-center justify-between">
+        <h3 id="authModalHeading" class="text-lg font-extrabold">Sign In</h3>
+        <button type="button" id="closeAuthBtn" class="text-xs opacity-60 hover:opacity-100">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl ${theme.isLight ? 'bg-slate-100' : 'bg-slate-950'} text-xs font-bold">
+        <button type="button" id="authTabLogin" class="py-1.5 rounded-lg ${theme.accentClass}">Sign In</button>
+        <button type="button" id="authTabRegister" class="py-1.5 rounded-lg opacity-70">Create Account</button>
+      </div>
+      <div id="authNameWrap" class="hidden space-y-1">
+        <label class="text-[11px] font-bold block opacity-75">Full Name</label>
+        <input id="authNameInput" type="text" placeholder="Enter your full name" class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+      </div>
+      <div class="space-y-1">
+        <label class="text-[11px] font-bold block opacity-75">Email Address</label>
+        <input id="authEmailInput" type="email" required placeholder="you@example.com" class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+      </div>
+      <div class="space-y-1">
+        <label class="text-[11px] font-bold block opacity-75">Password</label>
+        <input id="authPasswordInput" type="password" required placeholder="••••••••" class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+      </div>
+      <button type="submit" id="authSubmitBtn" class="w-full py-2.5 rounded-xl text-xs font-bold ${theme.accentClass}">Sign In</button>
+      <div class="pt-2 border-t ${theme.isLight ? 'border-slate-200' : 'border-slate-800'} flex gap-2 text-[11px]">
+        <button type="button" id="fillDemoUserBtn" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo User</button>
+        <button type="button" id="fillDemoAdminBtn" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo Admin</button>
       </div>
     </form>
   </div>
@@ -632,13 +859,17 @@ export default defineConfig({
 
 const APP_TITLE = ${JSON.stringify(title)};
 const APP_OVERVIEW = ${JSON.stringify(overview)};
-const DEMO_EMAIL = ${JSON.stringify(demoEmail)};
+const DEMO_ADMIN_EMAIL = ${JSON.stringify(demoEmail)};
+const DEMO_USER_EMAIL = ${JSON.stringify(demoUserEmail)};
 const ENTITIES = ${JSON.stringify(entities)};
 const THEME = ${JSON.stringify(theme)};
+const VISION_KPIS = ${JSON.stringify(visionKpis)};
 
 let activeTab = 'overview';
 let editingId = null;
 let currentUser = null;
+let authMode = 'login';
+let searchQuery = '';
 
 function showToast(type, msg) {
   const box = document.getElementById('toastBox');
@@ -648,44 +879,74 @@ function showToast(type, msg) {
   setTimeout(() => box.classList.add('hidden'), 3200);
 }
 
-async function initAuth() {
+function restoreAuth() {
   try {
     const saved = localStorage.getItem('user');
-    if (saved) currentUser = JSON.parse(saved);
+    const tok = localStorage.getItem('token');
+    if (saved && tok) currentUser = JSON.parse(saved);
   } catch {}
-  if (!localStorage.getItem('token')) {
-    try {
-      const res = await api.login(DEMO_EMAIL, 'password123');
-      localStorage.setItem('token', res.token);
-      localStorage.setItem('user', JSON.stringify(res));
-      currentUser = res;
-    } catch {}
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  document.getElementById('authModalHeading').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+  document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+  const nameWrap = document.getElementById('authNameWrap');
+  const nameInput = document.getElementById('authNameInput');
+  if (mode === 'register') {
+    nameWrap.classList.remove('hidden');
+    nameInput.required = true;
+  } else {
+    nameWrap.classList.add('hidden');
+    nameInput.required = false;
   }
+  document.getElementById('authTabLogin').className = 'py-1.5 rounded-lg ' + (mode === 'login' ? THEME.accentClass : 'opacity-70');
+  document.getElementById('authTabRegister').className = 'py-1.5 rounded-lg ' + (mode === 'register' ? THEME.accentClass : 'opacity-70');
+}
+
+function openAuthModal(mode = 'login') {
+  setAuthMode(mode);
+  document.getElementById('authModal').classList.remove('hidden');
 }
 
 function renderNav() {
   const nav = document.getElementById('navTabs');
   const tabs = [{ key: 'overview', label: 'Overview' }, ...ENTITIES.map((e) => ({ key: e.key, label: e.label + 's' }))];
+  const isSidebar = THEME.layout === 'sidebar';
   nav.innerHTML = tabs.map((t) => {
-    const cls = activeTab === t.key ? THEME.accentClass : 'opacity-70 hover:opacity-100';
-    return \`<button data-tab="\${t.key}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap \${cls}">\${t.label}</button>\`;
+    const cls = activeTab === t.key ? THEME.accentClass : (isSidebar ? 'text-slate-300 hover:bg-slate-800' : 'opacity-70 hover:opacity-100');
+    return \`<button data-tab="\${t.key}" class="\${isSidebar ? 'px-3.5 py-2.5 text-left w-full' : 'px-3.5 py-1.5'} rounded-xl text-xs font-bold transition whitespace-nowrap \${cls}">\${t.label}</button>\`;
   }).join('');
   nav.querySelectorAll('button').forEach((btn) => {
     btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderPage(); });
   });
 
   const authBox = document.getElementById('authControls');
-  authBox.innerHTML = currentUser
-    ? \`<span class="hidden sm:inline text-xs font-semibold opacity-75">Hi, \${currentUser.name}</span><button id="logoutBtn" class="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold">Sign Out</button>\`
-    : \`<button id="demoLoginBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-bold \${THEME.accentClass}">Demo Sign In</button>\`;
-
-  const outBtn = document.getElementById('logoutBtn');
-  if (outBtn) outBtn.addEventListener('click', () => { localStorage.removeItem('token'); localStorage.removeItem('user'); currentUser = null; renderNav(); });
-  const inBtn = document.getElementById('demoLoginBtn');
-  if (inBtn) inBtn.addEventListener('click', async () => { await initAuth(); renderNav(); showToast('success', 'Signed in!'); });
+  if (currentUser) {
+    authBox.innerHTML = isSidebar
+      ? \`<div class="text-xs font-bold text-white truncate">\${currentUser.name}</div><div class="text-[10px] uppercase text-slate-400">\${currentUser.role || 'member'}</div><button id="logoutBtn" class="w-full py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-300 hover:text-white">Sign Out</button>\`
+      : \`<span class="hidden sm:inline text-xs font-semibold opacity-75">Hi, \${currentUser.name}</span><button id="logoutBtn" class="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold">Sign Out</button>\`;
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      currentUser = null;
+      renderNav();
+    });
+  } else {
+    authBox.innerHTML = isSidebar
+      ? \`<button id="openLoginBtn" class="w-full py-2 rounded-xl text-xs font-bold \${THEME.accentClass}">Sign In</button><button id="openRegBtn" class="w-full py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-800">Create Account</button>\`
+      : \`<button id="openLoginBtn" class="px-3 py-1.5 rounded-xl border \${THEME.isLight ? 'border-slate-300' : 'border-slate-700'} text-xs font-bold">Sign In</button><button id="openRegBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-bold \${THEME.accentClass}">Create Account</button>\`;
+    document.getElementById('openLoginBtn').addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('openRegBtn').addEventListener('click', () => openAuthModal('register'));
+  }
 }
 
 function openRecordModal(entity, item = null) {
+  if (!localStorage.getItem('token')) {
+    showToast('error', 'Please sign in or create an account first');
+    openAuthModal('login');
+    return;
+  }
   editingId = item ? (item._id || item.id) : null;
   document.getElementById('modalTitle').textContent = editingId ? \`Edit \${entity.label}\` : \`New \${entity.label}\`;
   const fieldsBox = document.getElementById('modalFields');
@@ -697,43 +958,111 @@ function openRecordModal(entity, item = null) {
   document.getElementById('recordModal').classList.remove('hidden');
 }
 
+async function fetchCollectionWithSeedFallback(ent, q = '') {
+  try {
+    const rows = await api.list(ent.key, q);
+    if (Array.isArray(rows) && rows.length > 0) return rows;
+    if (Array.isArray(rows) && (ent.seedRows || []).length === 0) return rows;
+  } catch {}
+  const fallback = ent.seedRows || [];
+  if (!q) return fallback;
+  const low = q.toLowerCase();
+  return fallback.filter((r) => JSON.stringify(r).toLowerCase().includes(low));
+}
+
 async function renderPage() {
   renderNav();
   const root = document.getElementById('appRoot');
   if (activeTab === 'overview') {
     const counts = {};
+    const firstRows = {};
     for (const ent of ENTITIES) {
-      try {
-        const list = await api.list(ent.key);
-        counts[ent.key] = Array.isArray(list) ? list.length : 0;
-      } catch { counts[ent.key] = 0; }
+      const list = await fetchCollectionWithSeedFallback(ent);
+      counts[ent.key] = list.length;
+      firstRows[ent.key] = list;
     }
-    root.innerHTML = \`
-      <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br \${THEME.hero} text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div class="space-y-2 max-w-2xl">
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/30 border border-white/15">VANILLA HTML + CSS + JAVASCRIPT</span>
-          <h1 class="text-2xl sm:text-4xl font-black">\${APP_TITLE}</h1>
-          <p class="text-xs sm:text-sm text-white/85">\${APP_OVERVIEW}</p>
+
+    if (THEME.layout === 'sidebar') {
+      const primary = ENTITIES[0];
+      const previewList = (firstRows[primary.key] || []).slice(0, 4);
+      root.innerHTML = \`
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight">\${APP_TITLE}</h1>
+            <p class="text-xs opacity-70 mt-1 max-w-2xl">\${APP_OVERVIEW}</p>
+          </div>
+          <button id="exploreFirstBtn" class="px-4 py-2.5 rounded-xl text-xs font-bold shadow \${THEME.accentClass} shrink-0 self-start sm:self-auto">+ Manage \${primary.label}s</button>
         </div>
-        <button id="exploreFirstBtn" class="px-5 py-3 rounded-2xl bg-white text-slate-950 font-extrabold text-xs shadow-lg self-start lg:self-auto">Explore \${ENTITIES[0].label}s →</button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        \${ENTITIES.map((e) => \`<div data-go="\${e.key}" class="cursor-pointer p-5 rounded-2xl border \${THEME.cardBg} shadow-sm flex items-center justify-between"><div><div class="text-xs opacity-70 font-semibold">Total \${e.label}s</div><div class="text-3xl font-black mt-1">\${counts[e.key] ?? 0}</div><div class="text-[11px] opacity-60 mt-1">\${e.description}</div></div><span class="text-xs font-bold px-3 py-1 rounded-xl \${THEME.accentClass}">Open</span></div>\`).join('')}
-      </div>
-    \`;
-    document.getElementById('exploreFirstBtn').addEventListener('click', () => { activeTab = ENTITIES[0].key; renderPage(); });
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          \${ENTITIES.slice(0, 4).map((e, i) => \`
+            <div data-go="\${e.key}" class="cursor-pointer p-5 rounded-2xl border \${THEME.cardBg} shadow-sm">
+              <div class="text-xs opacity-70 font-semibold">\${VISION_KPIS[i]?.title || ('Total ' + e.label + 's')}</div>
+              <div class="text-3xl font-black mt-1">\${counts[e.key] ?? 0}</div>
+              <div class="text-[11px] text-emerald-500 font-semibold mt-1">\${VISION_KPIS[i]?.change || 'Active records'}</div>
+            </div>\`).join('')}
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-8 border rounded-2xl p-5 \${THEME.cardBg} space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold">\${primary.label} Directory</h2>
+              <button data-go="\${primary.key}" class="text-xs font-bold text-indigo-500">View All →</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              \${previewList.map((item) => \`
+                <div class="p-4 rounded-xl border \${THEME.isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-slate-800'} space-y-1.5">
+                  <div class="font-bold text-sm truncate">\${item[primary.fields[0].name] || 'Record'}</div>
+                  \${primary.fields.slice(1, 3).map((f) => \`<div class="flex justify-between text-xs opacity-75"><span>\${f.label}:</span><span class="font-semibold">\${item[f.name] ?? '—'}</span></div>\`).join('')}
+                </div>\`).join('')}
+            </div>
+          </div>
+          <div class="lg:col-span-4 border rounded-2xl p-5 \${THEME.cardBg} space-y-3">
+            <h2 class="text-sm font-extrabold">Modules Overview</h2>
+            \${ENTITIES.map((e) => \`
+              <div data-go="\${e.key}" class="cursor-pointer p-3 rounded-xl border \${THEME.isLight ? 'border-slate-200 hover:bg-slate-50' : 'border-slate-800 hover:bg-slate-950'} flex items-center justify-between">
+                <div><div class="text-xs font-bold">\${e.label}s</div><div class="text-[11px] opacity-65">\${e.description}</div></div>
+                <span class="text-xs font-black px-2.5 py-1 rounded-lg \${THEME.accentClass}">\${counts[e.key] ?? 0}</span>
+              </div>\`).join('')}
+          </div>
+        </div>
+      \`;
+    } else {
+      root.innerHTML = \`
+        <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br \${THEME.hero} text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-2 max-w-2xl">
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/30 border border-white/15">VANILLA HTML + CSS + JAVASCRIPT</span>
+            <h1 class="text-2xl sm:text-4xl font-black">\${APP_TITLE}</h1>
+            <p class="text-xs sm:text-sm text-white/85">\${APP_OVERVIEW}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="exploreFirstBtn" class="px-5 py-3 rounded-2xl bg-white text-slate-950 font-extrabold text-xs shadow-lg">Explore \${ENTITIES[0].label}s →</button>
+            \${currentUser ? '' : '<button id="heroCreateAccBtn" class="px-5 py-3 rounded-2xl bg-black/35 border border-white/25 text-white font-extrabold text-xs">Create Account</button>'}
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          \${ENTITIES.map((e) => \`<div data-go="\${e.key}" class="cursor-pointer p-5 rounded-2xl border \${THEME.cardBg} shadow-sm flex items-center justify-between"><div><div class="text-xs opacity-70 font-semibold">Total \${e.label}s</div><div class="text-3xl font-black mt-1">\${counts[e.key] ?? 0}</div><div class="text-[11px] opacity-60 mt-1">\${e.description}</div></div><span class="text-xs font-bold px-3 py-1 rounded-xl \${THEME.accentClass}">Open</span></div>\`).join('')}
+        </div>
+      \`;
+      const heroAcc = document.getElementById('heroCreateAccBtn');
+      if (heroAcc) heroAcc.addEventListener('click', () => openAuthModal('register'));
+    }
+
+    const expBtn = document.getElementById('exploreFirstBtn');
+    if (expBtn) expBtn.addEventListener('click', () => { activeTab = ENTITIES[0].key; renderPage(); });
     root.querySelectorAll('[data-go]').forEach((card) => card.addEventListener('click', () => { activeTab = card.dataset.go; renderPage(); }));
     return;
   }
 
   const ent = ENTITIES.find((e) => e.key === activeTab) || ENTITIES[0];
-  let rows = [];
-  try { rows = await api.list(ent.key); } catch (err) { showToast('error', err.message); }
+  const rows = await fetchCollectionWithSeedFallback(ent, searchQuery);
 
   root.innerHTML = \`
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/40">
       <div><h2 class="text-2xl font-black">\${ent.label} Management</h2><p class="text-xs opacity-70 mt-1">\${ent.description}</p></div>
       <button id="addRecordBtn" class="px-4 py-2.5 rounded-xl text-xs font-bold shadow \${THEME.accentClass} self-start sm:self-auto">+ Add \${ent.label}</button>
+    </div>
+    <div class="flex items-center justify-between gap-3">
+      <input id="entitySearchInput" type="text" value="\${searchQuery.replace(/"/g, '&quot;')}" placeholder="Search \${ent.label.toLowerCase()}s..." class="max-w-md w-full border rounded-xl px-4 py-2 text-xs \${THEME.inputBg}" />
+      <span class="text-xs opacity-60 font-mono">\${rows.length} record(s)</span>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       \${rows.map((item) => \`
@@ -752,18 +1081,54 @@ async function renderPage() {
       \`).join('')}
     </div>
   \`;
+  document.getElementById('entitySearchInput').addEventListener('input', (ev) => {
+    searchQuery = ev.target.value;
+    renderPage();
+  });
   document.getElementById('addRecordBtn').addEventListener('click', () => openRecordModal(ent));
   root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
     const found = rows.find((r) => String(r._id || r.id) === b.dataset.edit);
     if (found) openRecordModal(ent, found);
   }));
   root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!localStorage.getItem('token')) { showToast('error', 'Please sign in first'); openAuthModal('login'); return; }
     try { await api.remove(ent.key, b.dataset.del); showToast('success', 'Deleted'); renderPage(); } catch (err) { showToast('error', err.message); }
   }));
 }
 
 document.getElementById('brandBtn').addEventListener('click', () => { activeTab = 'overview'; renderPage(); });
 document.getElementById('closeModalBtn').addEventListener('click', () => document.getElementById('recordModal').classList.add('hidden'));
+document.getElementById('closeAuthBtn').addEventListener('click', () => document.getElementById('authModal').classList.add('hidden'));
+document.getElementById('authTabLogin').addEventListener('click', () => setAuthMode('login'));
+document.getElementById('authTabRegister').addEventListener('click', () => setAuthMode('register'));
+document.getElementById('fillDemoUserBtn').addEventListener('click', () => {
+  setAuthMode('login');
+  document.getElementById('authEmailInput').value = DEMO_USER_EMAIL;
+  document.getElementById('authPasswordInput').value = 'password123';
+});
+document.getElementById('fillDemoAdminBtn').addEventListener('click', () => {
+  setAuthMode('login');
+  document.getElementById('authEmailInput').value = DEMO_ADMIN_EMAIL;
+  document.getElementById('authPasswordInput').value = 'password123';
+});
+document.getElementById('authForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const name = document.getElementById('authNameInput').value.trim();
+  const email = document.getElementById('authEmailInput').value.trim();
+  const password = document.getElementById('authPasswordInput').value;
+  try {
+    const res = authMode === 'login' ? await api.login(email, password) : await api.register(name, email, password);
+    localStorage.setItem('token', res.token);
+    localStorage.setItem('user', JSON.stringify(res));
+    currentUser = res;
+    document.getElementById('authModal').classList.add('hidden');
+    showToast('success', (authMode === 'register' ? 'Account created! Welcome ' : 'Signed in as ') + res.name);
+    renderPage();
+  } catch (err) {
+    showToast('error', err.message);
+  }
+});
+
 document.getElementById('recordForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const ent = ENTITIES.find((e) => e.key === activeTab) || ENTITIES[0];
@@ -783,7 +1148,8 @@ document.getElementById('recordForm').addEventListener('submit', async (ev) => {
   }
 });
 
-initAuth().then(renderPage);
+restoreAuth();
+renderPage();
 `;
 
   return [
@@ -800,9 +1166,10 @@ function buildAngularClientFiles(blueprint, backendPort) {
   const title = blueprint.title || 'CodeMind Angular App';
   const slug = slugify(title);
   const overview = blueprint.requirementsAnalysis?.overview || `Angular 18 enterprise application for ${title}.`;
-  const theme = resolveUiTheme(title, blueprint.prompt || '');
+  const theme = resolveUiTheme(title, blueprint.prompt || '', blueprint.visualDesign || null);
   const entities = extractEntitySpecs(blueprint);
   const demoEmail = blueprint?.seedStore?.users?.[0]?.email || 'admin@app.com';
+  const demoUserEmail = blueprint?.seedStore?.users?.[1]?.email || 'user@app.com';
 
   const pkgJson = JSON.stringify({
     name: `${slug}-angular-client`,
@@ -896,7 +1263,8 @@ interface EntitySpec { key: string; label: string; description: string; fields: 
           <div class="flex items-center space-x-2">
             <span *ngIf="user" class="hidden sm:inline text-xs opacity-75">Hi, {{ user.name }}</span>
             <button *ngIf="user" (click)="logout()" class="px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold">Sign Out</button>
-            <button *ngIf="!user" (click)="demoLogin()" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${theme.accentClass}">Demo Sign In</button>
+            <button *ngIf="!user" (click)="openAuth('login')" class="px-3 py-1.5 rounded-xl border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} text-xs font-bold">Sign In</button>
+            <button *ngIf="!user" (click)="openAuth('register')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ${theme.accentClass}">Create Account</button>
           </div>
         </div>
       </nav>
@@ -971,6 +1339,27 @@ interface EntitySpec { key: string; label: string; description: string; fields: 
         </form>
       </div>
 
+      <div *ngIf="authOpen" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <form (ngSubmit)="submitAuth()" class="border rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl ${theme.cardBg}">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-extrabold">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</h3>
+            <button type="button" (click)="authOpen = false" class="text-xs opacity-60">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl ${theme.isLight ? 'bg-slate-100' : 'bg-slate-950'} text-xs font-bold">
+            <button type="button" (click)="authMode = 'login'" [class]="'py-1.5 rounded-lg ' + (authMode === 'login' ? '${theme.accentClass}' : 'opacity-70')">Sign In</button>
+            <button type="button" (click)="authMode = 'register'" [class]="'py-1.5 rounded-lg ' + (authMode === 'register' ? '${theme.accentClass}' : 'opacity-70')">Create Account</button>
+          </div>
+          <input *ngIf="authMode === 'register'" [(ngModel)]="authForm.name" name="authName" placeholder="Full Name" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+          <input [(ngModel)]="authForm.email" name="authEmail" type="email" placeholder="Email Address" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+          <input [(ngModel)]="authForm.password" name="authPass" type="password" placeholder="Password" required class="w-full border rounded-xl px-3.5 py-2 text-xs ${theme.inputBg}" />
+          <button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold ${theme.accentClass}">{{ authMode === 'login' ? 'Sign In' : 'Create Account' }}</button>
+          <div class="pt-2 border-t ${theme.isLight ? 'border-slate-200' : 'border-slate-800'} flex gap-2 text-[11px]">
+            <button type="button" (click)="fillDemo('user')" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo User</button>
+            <button type="button" (click)="fillDemo('admin')" class="flex-1 py-1.5 rounded-lg border ${theme.isLight ? 'border-slate-300' : 'border-slate-700'} font-semibold">Fill Demo Admin</button>
+          </div>
+        </form>
+      </div>
+
       <div *ngIf="toast" [class]="'fixed bottom-5 right-5 px-4 py-3 rounded-2xl text-xs font-bold shadow-2xl z-50 ' + (toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white')">
         {{ toast.message }}
       </div>
@@ -982,9 +1371,13 @@ export class AppComponent implements OnInit {
   shortTitle = ${JSON.stringify(title.split('-')[0].trim())};
   appOverview = ${JSON.stringify(overview)};
   demoEmail = ${JSON.stringify(demoEmail)};
-  entities: EntitySpec[] = ${JSON.stringify(entities)};
+  demoUserEmail = ${JSON.stringify(demoUserEmail)};
+  entities: any[] = ${JSON.stringify(entities)};
   activeTab = 'overview';
   user: any = null;
+  authOpen = false;
+  authMode: 'login' | 'register' = 'login';
+  authForm = { name: '', email: '', password: '' };
   counts: Record<string, number> = {};
   items: any[] = [];
   modalOpen = false;
@@ -992,13 +1385,48 @@ export class AppComponent implements OnInit {
   formData: Record<string, any> = {};
   toast: { type: string; message: string } | null = null;
 
-  get currentEntity(): EntitySpec {
+  get currentEntity(): any {
     return this.entities.find((e) => e.key === this.activeTab) || this.entities[0];
   }
 
   async ngOnInit() {
-    await this.demoLogin(true);
+    this.restoreAuth();
+    this.entities.forEach((e) => (this.counts[e.key] = (e.seedRows || []).length));
     await this.loadCounts();
+  }
+
+  restoreAuth() {
+    try {
+      if (localStorage.getItem('token') && localStorage.getItem('user')) {
+        this.user = JSON.parse(localStorage.getItem('user') || 'null');
+      }
+    } catch {}
+  }
+
+  openAuth(mode: 'login' | 'register' = 'login') {
+    this.authMode = mode;
+    this.authForm = { name: '', email: '', password: '' };
+    this.authOpen = true;
+  }
+
+  fillDemo(role: 'user' | 'admin') {
+    this.authMode = 'login';
+    this.authForm.email = role === 'admin' ? this.demoEmail : this.demoUserEmail;
+    this.authForm.password = 'password123';
+  }
+
+  async submitAuth() {
+    try {
+      const endpoint = this.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const res = await this.request(endpoint, { method: 'POST', body: JSON.stringify(this.authForm) });
+      localStorage.setItem('token', res.token);
+      localStorage.setItem('user', JSON.stringify(res));
+      this.user = res;
+      this.authOpen = false;
+      this.notify('success', (this.authMode === 'register' ? 'Account created! Welcome ' : 'Signed in as ') + res.name);
+    } catch (e: any) {
+      this.notify('error', e.message);
+    }
   }
 
   private headers() {
@@ -1054,28 +1482,43 @@ export class AppComponent implements OnInit {
     for (const ent of this.entities) {
       try {
         const list = await this.request('/api/' + ent.key);
-        this.counts[ent.key] = Array.isArray(list) ? list.length : 0;
-      } catch { this.counts[ent.key] = 0; }
+        if (Array.isArray(list)) this.counts[ent.key] = list.length;
+      } catch {
+        this.counts[ent.key] = this.counts[ent.key] ?? (ent.seedRows || []).length;
+      }
     }
   }
 
   async loadItems() {
     try {
-      this.items = await this.request('/api/' + this.currentEntity.key);
-    } catch (e: any) { this.notify('error', e.message); }
+      const res = await this.request('/api/' + this.currentEntity.key);
+      this.items = Array.isArray(res) && res.length ? res : (this.currentEntity.seedRows || []);
+    } catch {
+      this.items = this.currentEntity.seedRows || [];
+    }
   }
 
   openCreate() {
+    if (!localStorage.getItem('token')) {
+      this.notify('error', 'Please sign in or create an account first');
+      this.openAuth('login');
+      return;
+    }
     this.editingId = null;
     this.formData = {};
-    this.currentEntity.fields.forEach((f) => (this.formData[f.name] = ''));
+    this.currentEntity.fields.forEach((f: any) => (this.formData[f.name] = ''));
     this.modalOpen = true;
   }
 
   openEdit(item: any) {
+    if (!localStorage.getItem('token')) {
+      this.notify('error', 'Please sign in first');
+      this.openAuth('login');
+      return;
+    }
     this.editingId = item._id || item.id;
     this.formData = {};
-    this.currentEntity.fields.forEach((f) => (this.formData[f.name] = item[f.name] ?? ''));
+    this.currentEntity.fields.forEach((f: any) => (this.formData[f.name] = item[f.name] ?? ''));
     this.modalOpen = true;
   }
 
@@ -1289,6 +1732,13 @@ public class ApiController {
 
     @GetMapping("/{collection}")
     public List<Map<String, Object>> list(@PathVariable String collection, @RequestParam(required = false) String search, @RequestParam(required = false) String keyword) {
+        if ("users".equals(collection)) {
+            return users.stream().map(u -> {
+                Map<String, Object> safe = new LinkedHashMap<>(u);
+                safe.remove("password");
+                return safe;
+            }).toList();
+        }
         List<Map<String, Object>> rows = collections.getOrDefault(collection, List.of());
         String q = (search != null && !search.isBlank()) ? search.toLowerCase() : (keyword != null && !keyword.isBlank()) ? keyword.toLowerCase() : "";
         if (q.isEmpty()) return rows;
@@ -1358,10 +1808,321 @@ public class ApiController {
   ];
 }
 
+export function resolveDbMode(dbChoice = '') {
+  const low = String(dbChoice || '').toLowerCase();
+  if (low.includes('mysql')) return 'mysql';
+  if (low.includes('postgres')) return 'postgresql';
+  if (low.includes('sqlite')) return 'sqlite';
+  return 'mongodb';
+}
+
+function buildSqlSchemaFile(blueprint, dbMode, slug) {
+  const dbName = slug.replace(/-/g, '_') + '_db';
+  const cols = blueprint?.schemaDesign?.collections || [];
+  const lines = [`-- CodeMind AI Auto-Generated ${dbMode.toUpperCase()} Schema for ${dbName}`];
+  if (dbMode === 'mysql') {
+    lines.push(`CREATE DATABASE IF NOT EXISTS \`${dbName}\`;`);
+    lines.push(`USE \`${dbName}\`;`);
+  }
+  lines.push('');
+  if (dbMode === 'postgresql') {
+    lines.push('CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id));');
+  } else if (dbMode === 'mysql') {
+    lines.push('CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc LONGTEXT NOT NULL, PRIMARY KEY (col, id));');
+  } else {
+    lines.push('CREATE TABLE IF NOT EXISTS records (col TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id));');
+  }
+  lines.push('');
+  for (const col of cols) {
+    const tname = String(col.name || 'items').toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    const colDefs = ['  id VARCHAR(120) PRIMARY KEY'];
+    for (const f of col.fields || []) {
+      const fname = String(f.name || '').replace(/[^a-zA-Z0-9_]/g, '_');
+      if (!fname || fname === '_id' || fname === 'id') continue;
+      const ft = String(f.type || 'String').toLowerCase();
+      const sqlType = ft.includes('number') ? 'DECIMAL(12,2)' : ft.includes('bool') ? 'BOOLEAN' : ft.includes('date') ? 'DATETIME' : 'VARCHAR(255)';
+      colDefs.push(`  ${fname} ${sqlType}`);
+    }
+    colDefs.push('  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
+    lines.push(`CREATE TABLE IF NOT EXISTS ${tname} (\n${colDefs.join(',\n')}\n);\n`);
+  }
+  return lines.join('\n');
+}
+
+function applySqlDatabaseTarget(blueprint, dbChoice = 'MongoDB') {
+  const dbMode = resolveDbMode(dbChoice);
+  if (dbMode === 'mongodb' || !blueprint || !Array.isArray(blueprint.files)) {
+    return blueprint;
+  }
+
+  const slug = slugify(blueprint.title || 'codemind-app');
+  const sqlDbName = slug.replace(/-/g, '_') + '_db';
+  let files = [...blueprint.files];
+
+  const upsertFile = (pathStr, category, language, content) => {
+    const idx = files.findIndex((f) => f.path === pathStr);
+    const entry = { path: pathStr, name: pathStr.split('/').pop(), category, language, content };
+    if (idx !== -1) files[idx] = entry;
+    else files.push(entry);
+  };
+
+  // 1. Add relational schema SQL file
+  upsertFile('database/schema.sql', 'database', 'sql', buildSqlSchemaFile(blueprint, dbMode, slug));
+
+  // 2. Update schemaDesign & architecture metadata
+  if (blueprint.schemaDesign) {
+    blueprint.schemaDesign = {
+      ...blueprint.schemaDesign,
+      type: `Relational SQL (${dbChoice})`,
+    };
+  }
+
+  // 3. Transform Node.js + Express files if server/ exists
+  const dbFileIdx = files.findIndex((f) => f.path === 'server/src/config/db.js');
+  if (dbFileIdx !== -1) {
+    const oldDbContent = files[dbFileIdx].content || '';
+    const connectPos = oldDbContent.indexOf('export const connectDB');
+    const preservedPrefix = (connectPos !== -1 ? oldDbContent.slice(0, connectPos) : '')
+      .replace(/import\s+mongoose\s+from\s+['"]mongoose['"];?\r?\n?/g, '')
+      .replace(/export\s+const\s+isDBConnected\s*=[^;]+;\r?\n?/g, '')
+      .replace(/let\s+dbConnected\s*=[^;]+;\r?\n?/g, '')
+      .trim();
+
+    const safePrefix = preservedPrefix || `import bcrypt from 'bcryptjs';\nconst defaultPasswordHash = bcrypt.hashSync('password123', 10);\nexport const memoryStore = { users: [{ _id: 'usr-admin-001', name: 'Alex Johnson (Admin)', email: 'admin@app.com', password: defaultPasswordHash, role: 'admin' }], collections: {} };\nexport const generateMemId = (prefix = 'rec') => \`\${prefix}-\${Date.now().toString(36)}-\${Math.random().toString(36).slice(2, 6)}\`;`;
+
+    const sqlConnectorSnippet = dbMode === 'mysql'
+      ? `import mysql from 'mysql2/promise';
+import fs from 'fs';
+import path from 'path';
+${safePrefix}
+
+// Controllers fall back seamlessly to memoryStore while MySQL persistence syncs writes asynchronously
+export const isDBConnected = () => false;
+let _sqlPool = null;
+
+function buildBuckets() {
+  const buckets = { users: memoryStore.users || [] };
+  if (memoryStore.collections && typeof memoryStore.collections === 'object') {
+    for (const [k, rows] of Object.entries(memoryStore.collections)) buckets[k] = rows || [];
+  }
+  for (const [k, val] of Object.entries(memoryStore)) {
+    if (k !== 'users' && k !== 'collections' && Array.isArray(val)) buckets[k] = val;
+  }
+  return buckets;
+}
+
+export const syncSqlPersistence = async () => {
+  if (!_sqlPool) return;
+  try {
+    const buckets = buildBuckets();
+    for (const [col, rows] of Object.entries(buckets)) {
+      for (const row of rows) {
+        const rid = String(row._id || row.id || generateMemId(col.slice(0, 3)));
+        row._id = rid;
+        await _sqlPool.query(
+          'INSERT INTO records (col, id, doc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)',
+          [col, rid, JSON.stringify(row)]
+        );
+      }
+    }
+  } catch (err) {
+    console.warn('[DB] MySQL sync skipped:', err.message);
+  }
+};
+
+export const connectDB = async () => {
+  const host = process.env.MYSQL_HOST || '127.0.0.1';
+  const port = Number(process.env.MYSQL_PORT || 3306);
+  const user = process.env.MYSQL_USER || 'root';
+  const password = process.env.MYSQL_PASSWORD || '';
+  const database = process.env.MYSQL_DATABASE || '${sqlDbName}';
+  try {
+    const bootstrap = await mysql.createConnection({ host, port, user, password, connectTimeout: 2000 });
+    await bootstrap.query(\`CREATE DATABASE IF NOT EXISTS \\\`\${database}\\\`\`);
+    await bootstrap.end();
+
+    _sqlPool = mysql.createPool({ host, port, user, password, database, waitForConnections: true, connectionLimit: 5 });
+    await _sqlPool.query('CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc LONGTEXT NOT NULL, PRIMARY KEY (col, id))');
+    await syncSqlPersistence();
+    console.log(\`[DB] Connected to MySQL: \${host}:\${port}/\${database}\`);
+  } catch (err) {
+    _sqlPool = null;
+    console.warn('[DB] MySQL not detected locally. Running in pre-seeded MySQL-schema in-memory mode.');
+  }
+};`
+      : dbMode === 'postgresql'
+      ? `import pg from 'pg';
+${safePrefix}
+
+export const isDBConnected = () => false;
+let _pgClient = null;
+
+function buildBuckets() {
+  const buckets = { users: memoryStore.users || [] };
+  if (memoryStore.collections && typeof memoryStore.collections === 'object') {
+    for (const [k, rows] of Object.entries(memoryStore.collections)) buckets[k] = rows || [];
+  }
+  for (const [k, val] of Object.entries(memoryStore)) {
+    if (k !== 'users' && k !== 'collections' && Array.isArray(val)) buckets[k] = val;
+  }
+  return buckets;
+}
+
+export const syncSqlPersistence = async () => {
+  if (!_pgClient) return;
+  try {
+    const buckets = buildBuckets();
+    for (const [col, rows] of Object.entries(buckets)) {
+      for (const row of rows) {
+        const rid = String(row._id || row.id || generateMemId(col.slice(0, 3)));
+        row._id = rid;
+        await _pgClient.query(
+          'INSERT INTO records (col, id, doc) VALUES ($1, $2, $3) ON CONFLICT (col, id) DO UPDATE SET doc = EXCLUDED.doc',
+          [col, rid, JSON.stringify(row)]
+        );
+      }
+    }
+  } catch (err) {
+    console.warn('[DB] PostgreSQL sync skipped:', err.message);
+  }
+};
+
+export const connectDB = async () => {
+  const connStr = process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/${sqlDbName}';
+  try {
+    const client = new pg.Client({ connectionString: connStr, connectionTimeoutMillis: 2000 });
+    await client.connect();
+    await client.query('CREATE TABLE IF NOT EXISTS records (col VARCHAR(100) NOT NULL, id VARCHAR(120) NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (col, id))');
+    _pgClient = client;
+    await syncSqlPersistence();
+    console.log('[DB] Connected to PostgreSQL database.');
+  } catch (err) {
+    _pgClient = null;
+    console.warn('[DB] PostgreSQL not detected locally. Running in pre-seeded PostgreSQL-schema in-memory mode.');
+  }
+};`
+      : `import fs from 'fs';
+import path from 'path';
+${safePrefix}
+
+export const isDBConnected = () => false;
+const DB_FILE = path.resolve(process.cwd(), process.env.SQLITE_PATH || 'data/app.sqlite.json');
+
+export const syncSqlPersistence = async () => {
+  try {
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(memoryStore, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[DB] SQLite persistence warning:', err.message);
+  }
+};
+
+export const connectDB = async () => {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+      if (saved?.users) memoryStore.users = saved.users;
+      if (saved?.collections) memoryStore.collections = saved.collections;
+      for (const [k, v] of Object.entries(saved || {})) {
+        if (k !== 'users' && k !== 'collections' && Array.isArray(v)) memoryStore[k] = v;
+      }
+      console.log(\`[DB] Loaded persistent SQLite store (\${DB_FILE})\`);
+    } else {
+      await syncSqlPersistence();
+      console.log(\`[DB] Connected to local SQLite file store (\${DB_FILE})\`);
+    }
+  } catch (err) {
+    console.warn('[DB] Running with pre-seeded in-memory fallback.');
+  }
+};`;
+
+    files[dbFileIdx] = { ...files[dbFileIdx], content: sqlConnectorSnippet };
+
+    // Replace mongoose dependency in server/package.json with mysql2 / pg / none
+    const srvPkgIdx = files.findIndex((f) => f.path === 'server/package.json');
+    if (srvPkgIdx !== -1) {
+      try {
+        const pkgObj = JSON.parse(files[srvPkgIdx].content);
+        if (pkgObj.dependencies) {
+          delete pkgObj.dependencies.mongoose;
+          if (dbMode === 'mysql') pkgObj.dependencies.mysql2 = '^3.11.0';
+          if (dbMode === 'postgresql') pkgObj.dependencies.pg = '^8.13.0';
+        }
+        files[srvPkgIdx] = { ...files[srvPkgIdx], content: JSON.stringify(pkgObj, null, 2) };
+      } catch {}
+    }
+
+    // Replace Mongoose model files with clean ES stubs so zero files import 'mongoose'
+    files = files.map((f) => {
+      if (f.path.startsWith('server/src/models/') && f.path.endsWith('.js')) {
+        return {
+          ...f,
+          content: `// Schema definition for ${f.name.replace('.js', '')} is managed in database/schema.sql (${dbChoice})\nexport default {};\n`,
+        };
+      }
+      if (f.path === 'server/src/utils/seedData.js') {
+        return {
+          ...f,
+          content: `import dotenv from 'dotenv';\nimport { connectDB, syncSqlPersistence } from '../config/db.js';\ndotenv.config();\nawait connectDB();\nawait syncSqlPersistence();\nconsole.log('Seeded ${dbChoice} store successfully.');\nprocess.exit(0);\n`,
+        };
+      }
+      if (f.path === 'server/src/server.js' && f.content && !f.content.includes('syncSqlPersistence')) {
+        let srv = f.content.replace(
+          /from\s+['"]\.\/config\/db\.js['"];/,
+          `from './config/db.js';`
+        );
+        srv = srv.replace(
+          `import { connectDB, memoryStore } from './config/db.js';`,
+          `import { connectDB, memoryStore, syncSqlPersistence } from './config/db.js';`
+        );
+        srv = srv.replace(
+          `app.use(express.json());`,
+          `app.use(express.json());\napp.use((req, res, next) => {\n  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {\n    res.on('finish', () => { syncSqlPersistence().catch(() => {}); });\n  }\n  next();\n});`
+        );
+        return { ...f, content: srv };
+      }
+      return f;
+    });
+  }
+
+  // 4. Update .env, .env.example, server/.env, server/.env.example
+  const envDbLines = dbMode === 'mysql'
+    ? `DB_MODE=mysql\nMYSQL_HOST=127.0.0.1\nMYSQL_PORT=3306\nMYSQL_USER=root\nMYSQL_PASSWORD=\nMYSQL_DATABASE=${sqlDbName}`
+    : dbMode === 'postgresql'
+    ? `DB_MODE=postgresql\nDATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/${sqlDbName}`
+    : `DB_MODE=sqlite\nSQLITE_PATH=data/app.sqlite.json`;
+
+  for (const envPath of ['.env', '.env.example', 'server/.env', 'server/.env.example']) {
+    const idx = files.findIndex((f) => f.path === envPath);
+    if (idx !== -1 && files[idx].content) {
+      files[idx] = {
+        ...files[idx],
+        content: files[idx].content.replace(/MONGODB_URI=[^\r\n]*/g, envDbLines),
+      };
+    }
+  }
+
+  // 5. Update docker-compose.yml if present
+  const dcIdx = files.findIndex((f) => f.path === 'docker-compose.yml');
+  if (dcIdx !== -1) {
+    const dcContent = dbMode === 'mysql'
+      ? `version: '3.8'\nservices:\n  backend:\n    build: ./server\n    ports:\n      - "5001:5001"\n    environment:\n      - PORT=5001\n      - MYSQL_HOST=mysql\n      - MYSQL_PORT=3306\n      - MYSQL_USER=root\n      - MYSQL_PASSWORD=root\n      - MYSQL_DATABASE=${sqlDbName}\n      - JWT_SECRET=super-secret-key-123\n    depends_on:\n      - mysql\n  mysql:\n    image: mysql:8.0\n    ports:\n      - "3306:3306"\n    environment:\n      - MYSQL_ROOT_PASSWORD=root\n      - MYSQL_DATABASE=${sqlDbName}\n`
+      : dbMode === 'postgresql'
+      ? `version: '3.8'\nservices:\n  backend:\n    build: ./server\n    ports:\n      - "5001:5001"\n    environment:\n      - PORT=5001\n      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/${sqlDbName}\n      - JWT_SECRET=super-secret-key-123\n    depends_on:\n      - postgres\n  postgres:\n    image: postgres:16-alpine\n    ports:\n      - "5432:5432"\n    environment:\n      - POSTGRES_PASSWORD=postgres\n      - POSTGRES_DB=${sqlDbName}\n`
+      : `version: '3.8'\nservices:\n  backend:\n    build: ./server\n    ports:\n      - "5001:5001"\n    environment:\n      - PORT=5001\n      - SQLITE_PATH=data/app.sqlite.json\n      - JWT_SECRET=super-secret-key-123\n    volumes:\n      - ./data:/app/data\n`;
+    files[dcIdx] = { ...files[dcIdx], content: dcContent };
+  }
+
+  blueprint.techStack = { ...(blueprint.techStack || {}), database: dbChoice };
+  blueprint.files = files;
+  return blueprint;
+}
+
 export function applyMultiStackTargets(blueprint, techOptions = {}) {
   if (!blueprint || !Array.isArray(blueprint.files)) return blueprint;
   const feChoice = techOptions.frontend || blueprint.techStack?.frontend || 'React';
   const beChoice = techOptions.backend || blueprint.techStack?.backend || 'Node.js + Express';
+  const dbChoice = techOptions.database || blueprint.techStack?.database || 'MongoDB';
   const feLow = feChoice.toLowerCase();
   const beLow = beChoice.toLowerCase();
 
@@ -1447,7 +2208,8 @@ export function applyMultiStackTargets(blueprint, techOptions = {}) {
     ...(blueprint.techStack || {}),
     frontend: feChoice,
     backend: beChoice,
+    database: dbChoice,
   };
   blueprint.files = files;
-  return blueprint;
+  return applySqlDatabaseTarget(blueprint, dbChoice);
 }

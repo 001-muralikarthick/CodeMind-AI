@@ -144,8 +144,8 @@ export const apiService = {
     return data;
   },
 
-  async generateProjectPlan(prompt, techSelection) {
-    const { data } = await apiClient.post('/generate/plan', { prompt, techSelection });
+  async generateProjectPlan(prompt, techSelection, visualDesign = null) {
+    const { data } = await apiClient.post('/generate/plan', { prompt, techSelection, visualDesign });
     return data;
   },
 

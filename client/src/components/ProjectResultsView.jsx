@@ -61,6 +61,11 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
   const [debugResult, setDebugResult] = useState(null);
 
   useEffect(() => {
+    setProject(initialProject);
+    setSelectedFilePath(initialProject?.files?.[0]?.path || '');
+  }, [initialProject]);
+
+  useEffect(() => {
     if (project?.projectId) {
       loadQualityAudit(project.projectId);
     }
@@ -105,8 +110,9 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
 
       const updatedProject = await apiService.getProject(project.projectId);
       setProject(updatedProject);
-      if (res.modifiedFiles?.[0]?.path) {
-        setSelectedFilePath(res.modifiedFiles[0].path);
+      const firstChanged = res.addedFiles?.[0] || res.modifiedFiles?.[0];
+      if (firstChanged) {
+        setSelectedFilePath(typeof firstChanged === 'string' ? firstChanged : firstChanged.path);
       }
       loadQualityAudit(project.projectId);
     } catch (err) {
@@ -130,6 +136,19 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
     setCopiedCmd(label);
     setTimeout(() => setCopiedCmd(''), 2500);
   };
+
+  const beLow = String(project?.techStack?.backend || '').toLowerCase();
+  const dbName = project?.techStack?.database || 'MongoDB';
+  const backendDir = beLow.includes('python') || beLow.includes('fastapi') || beLow.includes('django') || beLow.includes('java') || beLow.includes('spring') ? 'backend' : 'server';
+  const backendCmd = beLow.includes('fastapi')
+    ? 'cd backend && pip install -r requirements.txt && python -m uvicorn main:app --host 127.0.0.1 --port 8001'
+    : beLow.includes('django')
+    ? 'cd backend && pip install -r requirements.txt && python manage.py runserver 127.0.0.1:8001 --noreload'
+    : beLow.includes('java') || beLow.includes('spring')
+    ? 'cd backend && mvn spring-boot:run'
+    : 'cd server && npm install && npm run dev';
+  const clientCmd = 'cd client && npm install && npm run dev';
+  const defaultAdminEmail = project?.setupGuide?.defaultAccounts?.[0]?.email || 'admin@app.com';
 
   return (
     <div className="space-y-8">
@@ -381,7 +400,7 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <span>{modifyResult.message || 'Project successfully updated!'}</span>
               </div>
               <div className="text-[11px] text-slate-300">
-                Modified / created {modifyResult.modifiedFiles?.length || 0} files. The updated ZIP and documentation are ready for download above.
+                Updated {modifyResult.modifiedFiles?.length || 0} file(s) and created {modifyResult.addedFiles?.length || 0} new file(s). Live App Preview & ZIP download are refreshed automatically!
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[...(modifyResult.addedFiles || []), ...(modifyResult.modifiedFiles || [])].map((mf, i) => {
@@ -462,7 +481,7 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
 
       {/* Tab Content: Live Interactive App Preview */}
       {activeTab === 'preview' && (
-        <LiveAppPreview project={project} />
+        <LiveAppPreview key={project?.projectId || project?.title} project={project} />
       )}
 
       {/* Tab Content: Code Explorer */}
@@ -583,25 +602,25 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <span className="w-7 h-7 rounded-full bg-indigo-500/20 text-indigo-400 font-bold text-xs flex items-center justify-center border border-indigo-500/30">
                   2
                 </span>
-                <h4 className="text-sm font-bold text-white">Setup & Start Backend Engine</h4>
+                <h4 className="text-sm font-bold text-white">Setup & Start Backend Engine ({project.techStack?.backend || 'Backend'})</h4>
               </div>
               <p className="text-xs text-slate-400 pl-10">
-                Open your terminal in the extracted folder, navigate to <code className="text-indigo-300 bg-slate-900 px-1 py-0.5 rounded">server</code>, install packages, and start the API server:
+                Open your terminal in the extracted folder, navigate to <code className="text-indigo-300 bg-slate-900 px-1 py-0.5 rounded">{backendDir}</code>, install packages, and start the API server (or double-click <code className="text-emerald-300">run.bat</code> at the root):
               </p>
               <div className="pl-10">
-                <div className="p-3 bg-slate-900 rounded-xl font-mono text-xs text-emerald-300 flex items-center justify-between">
-                  <span>cd server && npm install && npm run dev</span>
+                <div className="p-3 bg-slate-900 rounded-xl font-mono text-xs text-emerald-300 flex items-center justify-between gap-2">
+                  <span className="break-all">{backendCmd}</span>
                   <button
-                    onClick={() => copyToClipboard('cd server && npm install && npm run dev', 'step2')}
-                    className="text-xs text-indigo-400 hover:text-white transition flex items-center space-x-1"
+                    onClick={() => copyToClipboard(backendCmd, 'step2')}
+                    className="text-xs text-indigo-400 hover:text-white transition flex items-center space-x-1 shrink-0"
                   >
                     {copiedCmd === 'step2' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCmd === 'step2' ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
                 <div className="mt-2 text-[11px] text-slate-500 flex items-center space-x-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>The backend includes automatic in-memory persistence fallback if MongoDB is not running locally.</span>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Configured for <strong>{dbName}</strong> with automatic pre-seeded fallback if a local {dbName} server is not running.</span>
                 </div>
               </div>
             </div>
@@ -612,17 +631,17 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <span className="w-7 h-7 rounded-full bg-purple-500/20 text-purple-400 font-bold text-xs flex items-center justify-center border border-purple-500/30">
                   3
                 </span>
-                <h4 className="text-sm font-bold text-white">Setup & Start Frontend Client</h4>
+                <h4 className="text-sm font-bold text-white">Setup & Start Frontend Client ({project.techStack?.frontend || 'Frontend'})</h4>
               </div>
               <p className="text-xs text-slate-400 pl-10">
-                In a second terminal window, navigate to <code className="text-purple-300 bg-slate-900 px-1 py-0.5 rounded">client</code>, install frontend packages, and launch Vite dev server:
+                In a second terminal window, navigate to <code className="text-purple-300 bg-slate-900 px-1 py-0.5 rounded">client</code>, install frontend packages, and launch the client dev server:
               </p>
               <div className="pl-10">
-                <div className="p-3 bg-slate-900 rounded-xl font-mono text-xs text-purple-300 flex items-center justify-between">
-                  <span>cd client && npm install && npm run dev</span>
+                <div className="p-3 bg-slate-900 rounded-xl font-mono text-xs text-purple-300 flex items-center justify-between gap-2">
+                  <span>{clientCmd}</span>
                   <button
-                    onClick={() => copyToClipboard('cd client && npm install && npm run dev', 'step3')}
-                    className="text-xs text-indigo-400 hover:text-white transition flex items-center space-x-1"
+                    onClick={() => copyToClipboard(clientCmd, 'step3')}
+                    className="text-xs text-indigo-400 hover:text-white transition flex items-center space-x-1 shrink-0"
                   >
                     {copiedCmd === 'step3' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCmd === 'step3' ? 'Copied' : 'Copy'}</span>
@@ -640,12 +659,12 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <h4 className="text-sm font-bold text-white">Open in Browser & Explore</h4>
               </div>
               <p className="text-xs text-slate-400 pl-10">
-                Visit <strong className="text-white">http://localhost:5173</strong>. Default administrator credentials are pre-configured:
+                Visit <strong className="text-white">http://localhost:3000</strong>. Default administrator credentials are pre-configured (or register a new account via Create Account):
               </p>
               <div className="pl-10 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 space-y-1">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Admin Email</span>
-                  <span className="font-mono text-white font-bold">admin@app.com</span>
+                  <span className="font-mono text-white font-bold">{defaultAdminEmail}</span>
                 </div>
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 space-y-1">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Admin Password</span>
@@ -744,18 +763,18 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <div className="flex items-center justify-between font-bold text-white">
                   <span className="flex items-center space-x-2">
                     <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-400 text-[11px] flex items-center justify-center">2</span>
-                    <span>Start Backend Service (Terminal 1)</span>
+                    <span>Start {project.techStack?.backend || 'Backend'} + {dbName} (Terminal 1)</span>
                   </span>
                   <button
-                    onClick={() => copyToClipboard('cd server && npm install && npm run dev', 'm2')}
+                    onClick={() => copyToClipboard(backendCmd, 'm2')}
                     className="text-[11px] text-indigo-400 hover:text-white flex items-center space-x-1"
                   >
                     {copiedCmd === 'm2' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                     <span>{copiedCmd === 'm2' ? 'Copied' : 'Copy Command'}</span>
                   </button>
                 </div>
-                <div className="p-2.5 bg-slate-900 rounded-lg font-mono text-emerald-300 text-[11px]">
-                  cd server && npm install && npm run dev
+                <div className="p-2.5 bg-slate-900 rounded-lg font-mono text-emerald-300 text-[11px] break-all">
+                  {backendCmd}
                 </div>
               </div>
 
@@ -764,10 +783,10 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                 <div className="flex items-center justify-between font-bold text-white">
                   <span className="flex items-center space-x-2">
                     <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-400 text-[11px] flex items-center justify-center">3</span>
-                    <span>Start Frontend Client (Terminal 2)</span>
+                    <span>Start {project.techStack?.frontend || 'Frontend'} Client (Terminal 2)</span>
                   </span>
                   <button
-                    onClick={() => copyToClipboard('cd client && npm install && npm run dev', 'm3')}
+                    onClick={() => copyToClipboard(clientCmd, 'm3')}
                     className="text-[11px] text-indigo-400 hover:text-white flex items-center space-x-1"
                   >
                     {copiedCmd === 'm3' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -775,7 +794,7 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
                   </button>
                 </div>
                 <div className="p-2.5 bg-slate-900 rounded-lg font-mono text-purple-300 text-[11px]">
-                  cd client && npm install && npm run dev
+                  {clientCmd}
                 </div>
               </div>
             </div>
@@ -785,7 +804,7 @@ export default function ProjectResultsView({ project: initialProject, onStartNew
               <div className="flex items-center space-x-2">
                 <Key className="w-4 h-4 text-amber-400" />
                 <span className="text-slate-300 font-semibold">Default Login:</span>
-                <span className="font-mono text-white">admin@app.com</span>
+                <span className="font-mono text-white">{defaultAdminEmail}</span>
                 <span className="text-slate-500">•</span>
                 <span className="font-mono text-emerald-400">password123</span>
               </div>
