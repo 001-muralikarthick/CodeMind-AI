@@ -3,7 +3,6 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    NODE_ENV=production \
     PORT=7860
 
 # System deps: Node.js 20 LTS (for server/src/cli/generateCli.mjs) + libgomp1 (for faiss-cpu)
@@ -25,7 +24,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY package.json ./
 COPY server/package*.json ./server/
 COPY client/package*.json ./client/
-RUN npm install --prefix server --omit=dev && npm install --prefix client
+RUN npm install --prefix server --omit=dev && npm install --prefix client --include=dev
 
 # 3. Copy source and build React production bundle (served by FastAPI)
 COPY backend ./backend
@@ -33,9 +32,11 @@ COPY server ./server
 COPY client ./client
 
 RUN npm run build --prefix client \
-    && npm prune --prefix client --omit=dev \
+    && rm -rf client/node_modules \
     && mkdir -p backend/data backend/vector_store backend/tmp_uploads \
     && chmod -R 777 backend/data backend/vector_store backend/tmp_uploads
+
+ENV NODE_ENV=production
 
 EXPOSE 7860
 
